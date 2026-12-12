@@ -1,0 +1,1620 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  Activity,
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  CalendarDays,
+  Check,
+  CheckCheck,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  FileText,
+  Inbox,
+  LayoutDashboard,
+  Link2,
+  ListTodo,
+  LoaderCircle,
+  LogOut,
+  Menu,
+  Moon,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Upload,
+  X,
+} from "lucide-react";
+const ActivityChart = lazy(() => import("./ActivityChart"));
+import {
+  api,
+  type CalendarData,
+  type Dashboard,
+  type Email,
+  type Item,
+  type Preferences,
+  type User,
+} from "./api";
+
+const nav = [
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "Intelligent inbox", icon: Inbox },
+  { name: "Responsibilities", icon: ListTodo },
+  { name: "PromiseKeeper", icon: Link2 },
+  { name: "Calendar", icon: CalendarDays },
+  { name: "Documents", icon: FileText },
+  { name: "Notifications", icon: Bell },
+  { name: "Analytics", icon: Activity },
+];
+function Badge({
+  children,
+  tone = "muted",
+}: {
+  children: ReactNode;
+  tone?: string;
+}) {
+  return <span className={`badge ${tone}`}>{children}</span>;
+}
+function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="empty">
+      <CircleCheck size={30} />
+      <p>{children}</p>
+    </div>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null),
+    [data, setData] = useState<Dashboard | null>(null),
+    [page, setPage] = useState("Overview");
+  const [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(""),
+    [error, setError] = useState("");
+  const [query, setQuery] = useState(""),
+    [category, setCategory] = useState("All"),
+    [selected, setSelected] = useState<Email | null>(null),
+    [body, setBody] = useState(""),
+    [detail, setDetail] = useState<Item | null>(null);
+  const [calendar, setCalendar] = useState<CalendarData | null>(null),
+    [prefs, setPrefs] = useState<Preferences | null>(null),
+    [draft, setDraft] = useState(""),
+    [approval, setApproval] = useState<Item | null>(null);
+  const [dark, setDark] = useState(localStorage.getItem("lg-theme") === "dark"),
+    [mobile, setMobile] = useState(false),
+    [demo, setDemo] = useState(true),
+    [feedback, setFeedback] = useState(50);
+  const upload = useRef<HTMLInputElement>(null);
+  const zone = user?.preferences.timezone || "Asia/Kolkata";
+  const date = (
+    value: string | null,
+    options: Intl.DateTimeFormatOptions = {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    },
+  ) =>
+    value
+      ? new Date(value).toLocaleString("en-US", { ...options, timeZone: zone })
+      : "No deadline";
+  async function refresh() {
+    const [u, d] = await Promise.all([
+      api<User>("/me"),
+      api<Dashboard>("/dashboard"),
+    ]);
+    setUser(u);
+    setPrefs(u.preferences);
+    setData(d);
+  }
+  useEffect(() => {
+    api<{ demo: boolean }>("/health")
+      .then((h) => setDemo(h.demo))
+      .catch(() =>
+        setError("Backend is unavailable. Start the API on port 8000."),
+      );
+    refresh()
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    localStorage.setItem("lg-theme", dark ? "dark" : "light");
+  }, [dark]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(""), 5000);
+    return () => clearTimeout(timer);
+  }, [message]);
+  useEffect(() => {
+    if (page === "Calendar" && user) {
+      setCalendar(null);
+      api<CalendarData>("/calendar")
+        .then(setCalendar)
+        .catch((e) => setError(e.message));
+    }
+  }, [page, user?.id]);
+  async function act(fn: () => Promise<unknown>, success: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await refresh();
+      if (page === "Calendar")
+        setCalendar(await api<CalendarData>("/calendar"));
+      setMessage(success);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function go(name: string) {
+    setPage(name);
+    setMobile(false);
+    setQuery("");
+  }
+  async function openEmail(email: Email) {
+    setSelected(email);
+    setFeedback(email.feedback ?? email.analysis.score);
+    setBody("Loading original message…");
+    try {
+      setBody((await api<{ body: string }>("/emails/" + email.id)).body);
+    } catch (e) {
+      setBody((e as Error).message);
+    }
+  }
+  async function uploadFile(file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    await act(
+      () => api("/documents", "POST", form),
+      "Document analyzed. Extracted actions are in your trackers.",
+    );
+  }
+  const pending = data?.items.filter((i) => i.status !== "completed") || [];
+  const filtered =
+    data?.emails.filter(
+      (e) =>
+        (category === "All" || e.analysis.category === category) &&
+        `${e.subject} ${e.sender} ${e.analysis.summary}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    ) || [];
+  const categories = [
+    "All",
+    "Critical",
+    "High",
+    "Moderate",
+    "Low",
+    "Negligible",
+  ];
+
+  if (loading)
+    return (
+      <div className="startup">
+        <ShieldCheck size={44} />
+        <h2>LifeGuard AI</h2>
+        <LoaderCircle className="spin" />
+      </div>
+    );
+  if (!user || !data)
+    return (
+      <div className="login">
+        <div className="login-card">
+          <div className="brand-symbol">
+            <ShieldCheck size={30} />
+          </div>
+          <Badge tone="green">YOUR PERSONAL INTELLIGENCE SYSTEM</Badge>
+          <h1>
+            A little less noise.
+            <br />
+            <em>A lot more clarity.</em>
+          </h1>
+          <p>Your life. Your priorities. Nothing forgotten.</p>
+          <p className="muted">
+            Bring your inbox, responsibilities and promises into one calm
+            workspace.
+          </p>
+          {error && (
+            <div role="alert" className="error">
+              {error}
+            </div>
+          )}
+          <button
+            className="primary large"
+            disabled={busy}
+            onClick={() =>
+              demo
+                ? act(
+                    () => api("/auth/demo", "POST"),
+                    "Your demo workspace is ready.",
+                  )
+                : window.location.assign("/api/auth/google")
+            }
+          >
+            {busy ? (
+              <LoaderCircle className="spin" size={18} />
+            ) : (
+              <ArrowRight size={18} />
+            )}{" "}
+            {demo ? "Explore the live demo" : "Continue with Google"}
+          </button>
+          <small>
+            {demo
+              ? "Sample data · No credentials needed · Nothing sent externally"
+              : "Your private data stays scoped to your account. Email access is read-only."}
+          </small>
+        </div>
+        <div className="login-art">
+          <div className="orbit one" />
+          <div className="orbit two" />
+          <ShieldCheck size={100} />
+          <div className="floating">
+            <Sparkles size={18} /> A clearer day starts here.
+          </div>
+        </div>
+      </div>
+    );
+
+  const title =
+    page === "Overview"
+      ? "A little clarity for your day."
+      : page === "Intelligent inbox"
+        ? "Your inbox, with perspective."
+        : page === "Responsibilities"
+          ? "Every next step, in one place."
+          : page === "PromiseKeeper"
+            ? "Good intentions. Kept promises."
+            : page === "Calendar"
+              ? "Make room for what matters."
+              : page === "Documents"
+                ? "Turn pages into next steps."
+                : page === "Notifications"
+                  ? "The right nudge, at the right time."
+                  : page === "Analytics"
+                    ? "See the bigger picture."
+                    : "Make LifeGuard your own.";
+  const emailList = (emails: Email[], compact = false) => (
+    <div className="email-list">
+      {emails.length ? (
+        emails.map((email) => (
+          <button
+            className="email-row"
+            key={email.id}
+            onClick={() => openEmail(email)}
+          >
+            <span
+              className={
+                "sender-avatar " + (email.analysis.score >= 85 ? "warm" : "")
+              }
+            >
+              {email.sender
+                .replace(/[^a-zA-Z]/g, "")
+                .slice(0, 2)
+                .toUpperCase()}
+            </span>
+            <span className="email-main">
+              <span className="email-sender">
+                {email.sender.split("<")[0]}
+                {email.direction === "sent" && <ArrowUpRight size={12} />}
+              </span>
+              <strong>{email.subject}</strong>
+              {!compact && (
+                <span className="email-summary">{email.analysis.summary}</span>
+              )}
+            </span>
+            <span className="email-meta">
+              <span
+                className={"score " + email.analysis.category.toLowerCase()}
+              >
+                {email.analysis.score}
+                <span>/100</span>
+              </span>
+              <small>
+                {date(email.received_at, { month: "short", day: "numeric" })}
+              </small>
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        ))
+      ) : (
+        <Empty>No emails match this view.</Empty>
+      )}
+    </div>
+  );
+  const itemCard = (item: Item) => (
+    <div
+      className={"task-card " + (item.status === "completed" ? "done" : "")}
+      key={item.id}
+    >
+      <button
+        className="check-button"
+        aria-label={
+          item.status === "completed"
+            ? "Reopen " + item.title
+            : "Complete " + item.title
+        }
+        disabled={busy}
+        onClick={() =>
+          act(
+            () =>
+              api("/items/" + item.id, "PATCH", {
+                status: item.status === "completed" ? "pending" : "completed",
+              }),
+            "Responsibility updated.",
+          )
+        }
+      >
+        {item.status === "completed" && <Check size={14} />}
+      </button>
+      <button className="task-main" onClick={() => setDetail(item)}>
+        <strong>{item.title}</strong>
+        <span>
+          {item.kind === "commitment" ? (
+            <Link2 size={12} />
+          ) : (
+            <Inbox size={12} />
+          )}{" "}
+          {item.owner} <span className="dot">·</span>{" "}
+          {date(item.deadline, { month: "short", day: "numeric" })}
+        </span>
+      </button>
+      <Badge
+        tone={
+          item.risk === "overdue"
+            ? "red"
+            : item.status === "needs_confirmation"
+              ? "amber"
+              : item.status === "completed"
+                ? "green"
+                : "muted"
+        }
+      >
+        {item.status === "needs_confirmation"
+          ? "Confirm completion"
+          : item.status === "completed"
+            ? "Completed"
+            : item.risk === "overdue"
+              ? "Overdue"
+              : item.risk === "high"
+                ? "Due soon"
+                : "On track"}
+      </Badge>
+      <button
+        className="icon-button"
+        aria-label={"Details for " + item.title}
+        onClick={() => setDetail(item)}
+      >
+        <MoreHorizontal size={18} />
+      </button>
+    </div>
+  );
+  return (
+    <div className="app-shell">
+      <aside className={"sidebar " + (mobile ? "open" : "")}>
+        <a
+          className="brand"
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            go("Overview");
+          }}
+        >
+          <span className="brand-symbol">
+            <ShieldCheck size={23} />
+          </span>
+          <span>
+            LifeGuard<span className="brand-ai"> AI</span>
+            <small>YOUR PERSONAL INTELLIGENCE</small>
+          </span>
+        </a>
+        <div className="workspace">
+          <span className="workspace-avatar">A</span>
+          <span>
+            Personal workspace
+            <small>{user.demo ? "Demo account" : "Google connected"}</small>
+          </span>
+          <Badge>PRO</Badge>
+        </div>
+        <div className="nav-label">WORKSPACE</div>
+        <nav>
+          {nav.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              className={page === name ? "active" : ""}
+              onClick={() => go(name)}
+            >
+              <Icon size={18} />
+              {name}
+              {name === "Intelligent inbox" && (
+                <span className="nav-count">{data.stats.emails}</span>
+              )}
+              {name === "PromiseKeeper" && <span className="new-dot" />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="guardian">
+            <span className="guardian-icon">
+              <ShieldCheck size={20} />
+            </span>
+            <strong>
+              {user.demo ? "Your demo is ready" : "Your priorities, protected"}
+            </strong>
+            <p>
+              {user.demo
+                ? "Explore with sample data. No emails or messages are sent."
+                : "LifeGuard checks your inbox in the background."}
+            </p>
+            <span>
+              <i />
+              {user.demo ? "DEMO MODE" : "MONITORING ENABLED"}
+            </span>
+          </div>
+          <button
+            className={"settings-link " + (page === "Settings" ? "active" : "")}
+            onClick={() => go("Settings")}
+          >
+            <Settings2 size={18} />
+            Settings & integrations
+          </button>
+          <div className="profile">
+            <span className="profile-avatar">
+              {user.name
+                .split(" ")
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join("")}
+            </span>
+            <span>
+              <strong>{user.name}</strong>
+              <small>{user.email}</small>
+            </span>
+            <button
+              className="icon-button"
+              title="Sign out"
+              onClick={async () => {
+                try {
+                  await api("/auth/logout", "POST");
+                  setUser(null);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      {mobile && <div className="scrim" onClick={() => setMobile(false)} />}
+      <main>
+        <header className="topbar">
+          <div className="breadcrumb">
+            <button
+              className="icon-button mobile-menu"
+              aria-label="Open menu"
+              onClick={() => setMobile(!mobile)}
+            >
+              <Menu size={20} />
+            </button>
+            <span>Workspace</span>
+            <ChevronRight size={13} />
+            <strong>{page}</strong>
+          </div>
+          <div className="topbar-actions">
+            <span className="today">
+              {date(new Date().toISOString(), {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              })}
+            </span>
+            <button
+              className="icon-button"
+              aria-label="Toggle dark mode"
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <button
+              className="icon-button notification-bell"
+              aria-label="View notifications"
+              onClick={() => go("Notifications")}
+            >
+              <Bell size={18} />
+              {data.notifications.length > 0 && <i />}
+            </button>
+            <span className="tiny-avatar">{user.name[0]}</span>
+          </div>
+        </header>
+        <div className="content">
+          <div className="page-heading">
+            <div>
+              <div className="eyebrow">
+                {page === "Overview"
+                  ? "YOUR DAY, AT A GLANCE"
+                  : page.toUpperCase()}
+              </div>
+              <h1>{title}</h1>
+              <p>
+                {page === "Overview"
+                  ? `Welcome back, ${user.name.split(" ")[0]}. Here’s what deserves your attention.`
+                  : "Your life. Your priorities. Nothing forgotten."}
+              </p>
+            </div>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() =>
+                act(
+                  () => api("/sync", "POST"),
+                  user.demo
+                    ? "Demo inbox refreshed. Live sync requires Google credentials."
+                    : "Inbox synchronized.",
+                )
+              }
+            >
+              <RefreshCw size={15} className={busy ? "spin" : ""} />
+              Sync inbox
+            </button>
+          </div>
+          {user.demo && (
+            <div className="demo-strip">
+              <span>
+                <span className="demo-dot" />
+                Demo workspace <span className="separator">/</span> You’re
+                exploring sample data. External actions are simulated.
+              </span>
+              <button onClick={() => go("Settings")}>
+                Connect your world <ArrowRight size={13} />
+              </button>
+            </div>
+          )}
+          {error && (
+            <div role="alert" className="error">
+              {error}
+              <button
+                className="icon-button"
+                aria-label="Dismiss error"
+                onClick={() => setError("")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {user.sync_error && <div className="error">{user.sync_error}</div>}
+
+          {page === "Overview" && (
+            <>
+              <div className="stats-grid">
+                {[
+                  {
+                    label: "Emails analyzed",
+                    value: data.stats.emails,
+                    icon: Inbox,
+                    caption: "A quieter, smarter inbox",
+                    color: "blue",
+                  },
+                  {
+                    label: "Needs your attention",
+                    value: data.stats.critical,
+                    icon: Sparkles,
+                    caption: "High-impact messages",
+                    color: "amber",
+                  },
+                  {
+                    label: "Open responsibilities",
+                    value: data.stats.pending,
+                    icon: ListTodo,
+                    caption: `${data.stats.overdue} overdue · let’s get ahead`,
+                    color: "purple",
+                  },
+                  {
+                    label: "Promises in progress",
+                    value: pending.filter((i) => i.kind === "commitment")
+                      .length,
+                    icon: Link2,
+                    caption: "Small commitments, big trust",
+                    color: "green",
+                  },
+                ].map(({ label, value, icon: Icon, caption, color }) => (
+                  <div className="stat" key={label}>
+                    <span>
+                      {label}
+                      <span className={"stat-icon " + color}>
+                        <Icon size={17} />
+                      </span>
+                    </span>
+                    <strong>{String(value).padStart(2, "0")}</strong>
+                    <small>{caption}</small>
+                  </div>
+                ))}
+              </div>
+              <div className="overview-grid">
+                <div className="main-column">
+                  <section className="plan-panel">
+                    <div className="section-heading">
+                      <div>
+                        <span className="sparkle-box">
+                          <Sparkles size={19} />
+                        </span>
+                        <h2>Your daily action plan</h2>
+                        <Badge tone="green">SMART PRIORITIES</Badge>
+                      </div>
+                      <button
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() =>
+                          act(
+                            () => api("/plan", "POST"),
+                            user.demo
+                              ? "Demo daily plan refreshed."
+                              : "AI daily plan generated.",
+                          )
+                        }
+                      >
+                        <RefreshCw size={12} /> Refresh plan
+                      </button>
+                    </div>
+                    <p className="plan-intro">
+                      A focused path through your day. Start with what matters
+                      most.
+                    </p>
+                    <div className="plan-list">
+                      {data.plan.length ? (
+                        data.plan.slice(0, 3).map((p, n) => (
+                          <button
+                            key={p.id}
+                            className="plan-row"
+                            onClick={() =>
+                              setDetail(data.items.find((i) => i.id === p.id)!)
+                            }
+                          >
+                            <span className="plan-number">0{n + 1}</span>
+                            <span>
+                              <strong>{p.title}</strong>
+                              <small>{p.reason}</small>
+                            </span>
+                            <ArrowUpRight size={16} />
+                          </button>
+                        ))
+                      ) : (
+                        <Empty>All caught up. Your next step can wait.</Empty>
+                      )}
+                    </div>
+                    <div className="plan-footer">
+                      <span>
+                        <ShieldCheck size={13} /> Plan source:{" "}
+                        {data.plan_source}
+                      </span>
+                      <button onClick={() => go("Responsibilities")}>
+                        View all actions <ArrowRight size={13} />
+                      </button>
+                    </div>
+                  </section>
+                  <section className="panel">
+                    <div className="section-heading">
+                      <div>
+                        <Inbox size={18} />
+                        <h2>Priority inbox</h2>
+                        <Badge>{data.stats.critical} critical</Badge>
+                      </div>
+                      <button
+                        className="text-button"
+                        onClick={() => go("Intelligent inbox")}
+                      >
+                        View inbox <ArrowRight size={14} />
+                      </button>
+                    </div>
+                    {emailList(
+                      [...data.emails]
+                        .sort((a, b) => b.analysis.score - a.analysis.score)
+                        .slice(0, 4),
+                      true,
+                    )}
+                  </section>
+                  <section className="panel">
+                    <div className="section-heading">
+                      <div>
+                        <ListTodo size={18} />
+                        <h2>On your radar</h2>
+                      </div>
+                      <button
+                        className="text-button"
+                        onClick={() => go("Responsibilities")}
+                      >
+                        View all <ArrowRight size={14} />
+                      </button>
+                    </div>
+                    {pending.slice(0, 3).map(itemCard)}
+                  </section>
+                </div>
+                <div className="side-column">
+                  <section className="panel focus-card">
+                    <div className="section-heading">
+                      <h2>Your focus pulse</h2>
+                      <Activity size={17} />
+                    </div>
+                    <div
+                      className="focus-ring"
+                      style={
+                        {
+                          "--progress": `${data.items.length ? (data.stats.completed / data.items.length) * 100 : 100}%`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <div>
+                        <strong>
+                          {data.items.length
+                            ? Math.round(
+                                (data.stats.completed / data.items.length) *
+                                  100,
+                              )
+                            : 100}
+                          <span>%</span>
+                        </strong>
+                        <small>completed</small>
+                      </div>
+                    </div>
+                    <h3>One step at a time.</h3>
+                    <p>
+                      {data.stats.completed} of {data.items.length}{" "}
+                      responsibilities and promises completed.
+                    </p>
+                    <div className="focus-legend">
+                      <span>
+                        <i className="green-dot" />
+                        Completed <b>{data.stats.completed}</b>
+                      </span>
+                      <span>
+                        <i />
+                        In progress <b>{data.stats.pending}</b>
+                      </span>
+                    </div>
+                  </section>
+                  <section className="panel promises-mini">
+                    <div className="section-heading">
+                      <div>
+                        <Link2 size={18} />
+                        <h2>PromiseKeeper</h2>
+                      </div>
+                      <span className="live-dot" />
+                    </div>
+                    <p className="subtle">Because your word matters.</p>
+                    {pending
+                      .filter((i) => i.kind === "commitment")
+                      .slice(0, 2)
+                      .map((i) => (
+                        <button
+                          key={i.id}
+                          className="promise-preview"
+                          onClick={() => setDetail(i)}
+                        >
+                          <span className="promise-avatar">
+                            {i.owner === user.email ? (
+                              <ArrowUpRight size={16} />
+                            ) : (
+                              <ArrowDownLeft size={16} />
+                            )}
+                          </span>
+                          <span>
+                            <small>
+                              {i.owner === user.email
+                                ? "YOU PROMISED"
+                                : "PROMISED TO YOU"}
+                            </small>
+                            <strong>{i.title}</strong>
+                            <span>
+                              <Clock3 size={11} />
+                              {date(i.deadline, {
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    <button
+                      className="wide-link"
+                      onClick={() => go("PromiseKeeper")}
+                    >
+                      Track all promises <ArrowRight size={14} />
+                    </button>
+                  </section>
+                  <div className="quiet-note">
+                    <Sparkles size={20} />
+                    <div>
+                      <strong>Less mental load. More living.</strong>
+                      <p>
+                        You don’t have to remember everything. That’s why we’re
+                        here.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {page === "Intelligent inbox" && (
+            <section className="panel">
+              <div className="list-toolbar">
+                <div className="search">
+                  <Search size={17} />
+                  <input
+                    aria-label="Search inbox"
+                    placeholder="Search emails, people, or actions…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <span className="subtle">{filtered.length} messages</span>
+              </div>
+              <div className="tabs">
+                {categories.map((c) => (
+                  <button
+                    key={c}
+                    className={c === category ? "selected" : ""}
+                    onClick={() => setCategory(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+              {emailList(filtered)}
+            </section>
+          )}
+
+          {(page === "Responsibilities" || page === "PromiseKeeper") && (
+            <>
+              <div className="tracker-heading">
+                <div className="search">
+                  <Search size={17} />
+                  <input
+                    aria-label="Search tasks"
+                    placeholder="Find a responsibility…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <Badge tone="green">
+                  {page === "PromiseKeeper"
+                    ? "Persistent commitment history"
+                    : "Deadlines & next steps"}
+                </Badge>
+              </div>
+              <section className="panel">
+                {data.items
+                  .filter(
+                    (i) =>
+                      i.kind ===
+                        (page === "PromiseKeeper"
+                          ? "commitment"
+                          : "responsibility") &&
+                      i.title.toLowerCase().includes(query.toLowerCase()),
+                  )
+                  .map(itemCard)}
+                {!data.items.some(
+                  (i) =>
+                    i.kind ===
+                    (page === "PromiseKeeper"
+                      ? "commitment"
+                      : "responsibility"),
+                ) && (
+                  <Empty>
+                    No items yet. Sync your inbox or upload a document.
+                  </Empty>
+                )}
+              </section>
+              <p className="footnote">
+                Risk is estimated from time remaining, not a prediction.
+                Extracted dates and completion evidence should be reviewed.
+              </p>
+            </>
+          )}
+
+          {page === "Calendar" && (
+            <div className="calendar-grid">
+              <section className="panel">
+                <div className="section-heading">
+                  <h2>Upcoming 30 days</h2>
+                  <CalendarDays size={19} />
+                </div>
+                {!calendar ? (
+                  <div className="empty">Loading calendar…</div>
+                ) : (
+                  calendar.events.map((e) => (
+                    <div className="calendar-event" key={e.id}>
+                      <div className="calendar-date">
+                        {date(e.start.dateTime || e.start.date || null, {
+                          month: "short",
+                        })}
+                        <strong>
+                          {date(e.start.dateTime || e.start.date || null, {
+                            day: "numeric",
+                          })}
+                        </strong>
+                      </div>
+                      <div>
+                        <h3>{e.summary}</h3>
+                        <p>
+                          {e.start.dateTime
+                            ? date(e.start.dateTime)
+                            : "All day"}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+                {calendar?.events.length === 0 && (
+                  <Empty>No upcoming calendar events.</Empty>
+                )}
+              </section>
+              <div>
+                <section className="panel">
+                  <div className="section-heading">
+                    <h2>Scheduling conflicts</h2>
+                  </div>
+                  {calendar?.conflicts.length ? (
+                    calendar.conflicts.map((c, n) => (
+                      <div className="conflict" key={n}>
+                        <Badge tone="amber">Overlapping events</Badge>
+                        <p>
+                          {c.first} + {c.second}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <Empty>No overlaps found.</Empty>
+                  )}
+                </section>
+                <section className="panel mt">
+                  <div className="section-heading">
+                    <h2>Suggested deadline events</h2>
+                  </div>
+                  {pending
+                    .filter((i) => i.deadline && !i.calendar_id)
+                    .map((i) => (
+                      <div className="suggestion" key={i.id}>
+                        <div>
+                          <strong>{i.title}</strong>
+                          <small>{date(i.deadline)}</small>
+                        </div>
+                        <button
+                          className="icon-button"
+                          aria-label={"Review calendar event " + i.title}
+                          onClick={() => setApproval(i)}
+                        >
+                          <Plus size={18} />
+                        </button>
+                      </div>
+                    ))}
+                  <p className="footnote padded">
+                    Every calendar addition needs your approval.
+                  </p>
+                </section>
+              </div>
+            </div>
+          )}
+
+          {page === "Documents" && (
+            <>
+              <section className="upload-panel">
+                <span className="upload-icon">
+                  <Upload size={28} />
+                </span>
+                <h2>A document today. A clear plan tomorrow.</h2>
+                <p>
+                  Extract responsibilities and deadlines from your PDFs and text
+                  files.
+                </p>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => upload.current?.click()}
+                >
+                  {busy ? (
+                    <LoaderCircle size={17} className="spin" />
+                  ) : (
+                    <Plus size={17} />
+                  )}
+                  Choose a document
+                </button>
+                <small>PDF or TXT · up to 10 MB · text-based PDFs only</small>
+                <input
+                  hidden
+                  ref={upload}
+                  type="file"
+                  accept=".pdf,.txt"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void uploadFile(f);
+                    e.target.value = "";
+                  }}
+                />
+              </section>
+              <section className="panel mt">
+                <div className="section-heading">
+                  <h2>Analyzed documents</h2>
+                </div>
+                {emailList(
+                  data.emails.filter((e) => e.direction === "document"),
+                )}
+              </section>
+            </>
+          )}
+
+          {page === "Notifications" && (
+            <section className="panel">
+              <div className="section-heading">
+                <div>
+                  <Bell size={18} />
+                  <h2>Notification history</h2>
+                </div>
+                {user.demo && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      act(
+                        () => api("/notifications/preview", "POST"),
+                        "Notification simulation checked. Enable WhatsApp in settings to create reports.",
+                      )
+                    }
+                  >
+                    Run demo schedule
+                  </button>
+                )}
+              </div>
+              {data.notifications.length ? (
+                data.notifications.map((n) => (
+                  <div className="notice" key={n.id}>
+                    <span className="notice-icon">
+                      <Bell size={18} />
+                    </span>
+                    <div>
+                      <div>
+                        <strong>
+                          {n.kind.charAt(0).toUpperCase() + n.kind.slice(1)}{" "}
+                          report
+                        </strong>
+                        <Badge
+                          tone={n.status === "simulated" ? "amber" : "green"}
+                        >
+                          {n.status.replaceAll("_", " ")}
+                        </Badge>
+                      </div>
+                      <p>{n.body}</p>
+                      <small>
+                        {date(n.created_at)} · {n.attempts} submission attempts
+                      </small>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <Empty>
+                  Your notification history will appear here. Enable WhatsApp in
+                  settings to receive reports.
+                </Empty>
+              )}
+            </section>
+          )}
+
+          {page === "Analytics" && (
+            <>
+              <div className="stats-grid">
+                {Object.entries({
+                  Analyzed: data.stats.emails,
+                  Completed: data.stats.completed,
+                  Pending: data.stats.pending,
+                  Overdue: data.stats.overdue,
+                }).map(([key, value]) => (
+                  <div className="stat" key={key}>
+                    <span>{key}</span>
+                    <strong>{value}</strong>
+                    <small>Across your current workspace</small>
+                  </div>
+                ))}
+              </div>
+              <section className="panel chart-panel">
+                <div className="section-heading">
+                  <h2>Email activity</h2>
+                  <Badge>Last 7 days · UTC</Badge>
+                </div>
+                <Suspense fallback={<Empty>Loading chart?</Empty>}>
+                  <ActivityChart data={data.activity} />
+                </Suspense>
+              </section>
+            </>
+          )}
+
+          {page === "Settings" && prefs && (
+            <div className="settings-grid">
+              <section className="panel">
+                <div className="section-heading">
+                  <h2>Notification preferences</h2>
+                </div>
+                <form
+                  className="settings-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act(
+                      () => api("/preferences", "PUT", prefs),
+                      "Preferences saved.",
+                    );
+                  }}
+                >
+                  <label>
+                    Timezone
+                    <input
+                      value={prefs.timezone}
+                      onChange={(e) =>
+                        setPrefs({ ...prefs, timezone: e.target.value })
+                      }
+                      placeholder="Asia/Kolkata"
+                    />
+                  </label>
+                  <label>
+                    Daily report hour (0–23)
+                    <input
+                      type="number"
+                      min="0"
+                      max="23"
+                      value={prefs.daily_hour}
+                      onChange={(e) =>
+                        setPrefs({
+                          ...prefs,
+                          daily_hour: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    WhatsApp number
+                    <input
+                      placeholder="+919876543210"
+                      value={prefs.whatsapp_number}
+                      onChange={(e) =>
+                        setPrefs({ ...prefs, whatsapp_number: e.target.value })
+                      }
+                    />
+                  </label>
+                  {(
+                    [
+                      "whatsapp_enabled",
+                      "critical_alerts",
+                      "deadline_reminders",
+                    ] as const
+                  ).map((key) => (
+                    <label className="toggle-row" key={key}>
+                      <span>
+                        {key === "whatsapp_enabled"
+                          ? "Enable WhatsApp notifications"
+                          : key === "critical_alerts"
+                            ? "Critical email alerts"
+                            : "Deadline and overdue reminders"}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={prefs[key]}
+                        onChange={(e) =>
+                          setPrefs({ ...prefs, [key]: e.target.checked })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <p className="footnote">
+                    Enabling WhatsApp opts you into reports at this number.{" "}
+                    {user.demo
+                      ? "In demo mode all deliveries are simulated."
+                      : "Notifications may include private email summaries."}
+                  </p>
+                  <button className="primary" disabled={busy}>
+                    Save preferences <Check size={15} />
+                  </button>
+                </form>
+              </section>
+              <div>
+                <section className="panel">
+                  <div className="section-heading">
+                    <h2>Your integrations</h2>
+                    <Link2 size={18} />
+                  </div>
+                  {Object.entries(user.integrations).map(([name, status]) => (
+                    <div className="integration" key={name}>
+                      <span className="integration-icon">
+                        {name === "google"
+                          ? "G"
+                          : name === "gemini"
+                            ? "✧"
+                            : "W"}
+                      </span>
+                      <div>
+                        <strong>
+                          {name === "google"
+                            ? "Google Gmail & Calendar"
+                            : name === "gemini"
+                              ? "Google Gemini"
+                              : "Twilio WhatsApp"}
+                        </strong>
+                        <small>
+                          {name === "google"
+                            ? "Email intelligence & scheduling"
+                            : name === "gemini"
+                              ? "Structured AI analysis"
+                              : "Proactive daily updates"}
+                        </small>
+                      </div>
+                      <Badge tone={status === "missing" ? "amber" : "green"}>
+                        {status}
+                      </Badge>
+                    </div>
+                  ))}
+                  <p className="footnote padded">
+                    {user.demo
+                      ? "To connect real services, follow README.md, add credentials to .env and restart with DEMO_MODE=false."
+                      : "Provider status means configured, not verified delivery. Google access can be reconnected below."}
+                  </p>
+                  {!user.demo && (
+                    <a className="wide-link" href="/api/auth/google">
+                      Reconnect Google <ArrowRight size={14} />
+                    </a>
+                  )}
+                </section>
+                <section className="panel mt">
+                  <div className="section-heading">
+                    <h2>Your data</h2>
+                    <ShieldCheck size={18} />
+                  </div>
+                  <p className="padded subtle">
+                    Email follow-ups are drafts. Calendar additions always
+                    require approval. You can remove your stored workspace data
+                    at any time.
+                  </p>
+                  <button
+                    className="danger-button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Permanently delete this account and all stored emails, tasks and notification history?",
+                        )
+                      )
+                        void api("/account", "DELETE", { approved: true })
+                          .then(() => setUser(null))
+                          .catch((e) => setError(e.message));
+                    }}
+                  >
+                    Delete workspace data
+                  </button>
+                </section>
+              </div>
+            </div>
+          )}
+          <footer className="page-footer">
+            <span>
+              <ShieldCheck size={13} /> Designed for peace of mind.
+            </span>
+            <span>
+              LifeGuard AI <span className="dot">·</span>{" "}
+              {user.demo ? "Demo workspace" : "Personal intelligence"}
+            </span>
+          </footer>
+        </div>
+      </main>
+      {message && (
+        <div className="toast" role="status">
+          <CircleCheck size={18} />
+          {message}
+        </div>
+      )}
+      {selected && (
+        <Modal title="Email intelligence" close={() => setSelected(null)}>
+          <div className="detail-header">
+            <Badge tone={selected.analysis.category.toLowerCase()}>
+              {selected.analysis.category} · {selected.analysis.score}/100
+            </Badge>
+            <h2>{selected.subject}</h2>
+            <p>
+              {selected.sender} · {date(selected.received_at)}
+            </p>
+          </div>
+          <div className="analysis-box">
+            <h3>
+              <Sparkles size={16} /> The important part
+            </h3>
+            <p>{selected.analysis.summary}</p>
+            <h4>Why this matters</h4>
+            <p>{selected.analysis.reason}</p>
+          </div>
+          <h3>Original message</h3>
+          <pre className="email-body">{body}</pre>
+          <form
+            className="feedback-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(
+                () =>
+                  api("/emails/" + selected.id + "/feedback", "POST", {
+                    score: feedback,
+                  }),
+                "Feedback saved. Future messages from this sender will adapt.",
+              );
+              setSelected(null);
+            }}
+          >
+            <label>
+              How important is this to you? <strong>{feedback}/100</strong>
+              <input
+                aria-label="Importance feedback"
+                type="range"
+                min="0"
+                max="100"
+                value={feedback}
+                onChange={(e) => setFeedback(Number(e.target.value))}
+              />
+            </label>
+            <button className="secondary" disabled={busy}>
+              Teach LifeGuard
+            </button>
+          </form>
+        </Modal>
+      )}
+      {detail && (
+        <Modal
+          title={
+            detail.kind === "commitment"
+              ? "PromiseKeeper · commitment details"
+              : "Responsibility details"
+          }
+          close={() => setDetail(null)}
+        >
+          <Badge tone={detail.risk === "overdue" ? "red" : "green"}>
+            {detail.status.replaceAll("_", " ")} · {detail.risk} risk
+          </Badge>
+          <h2>{detail.title}</h2>
+          <p className="subtle">Responsible: {detail.owner}</p>
+          <p>
+            <CalendarDays size={15} /> {date(detail.deadline)}
+          </p>
+          <div className="analysis-box">
+            <h3>Source evidence</h3>
+            <p>{detail.evidence}</p>
+            <small>
+              Extraction confidence: {Math.round(detail.confidence * 100)}% ·
+              review against the source
+            </small>
+            <button
+              className="text-button"
+              onClick={() => {
+                const source = data.emails.find(
+                  (e) => e.id === detail.source_id,
+                );
+                if (source) {
+                  setDetail(null);
+                  void openEmail(source);
+                }
+              }}
+            >
+              Open source <ArrowUpRight size={13} />
+            </button>
+          </div>
+          <h3>Commitment history</h3>
+          <div className="timeline">
+            {detail.history.map((entry, n) => (
+              <div key={n}>
+                <i />
+                <strong>{String(entry.event).replaceAll("_", " ")}</strong>
+                <small>{date(String(entry.at))}</small>
+                {Boolean(entry.evidence) && <p>{String(entry.evidence)}</p>}
+                {Boolean(entry.previous_deadline) && (
+                  <p>Previous deadline: {String(entry.previous_deadline)}</p>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="modal-actions">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                void act(
+                  () =>
+                    api("/items/" + detail.id, "PATCH", {
+                      status:
+                        detail.status === "completed" ? "pending" : "completed",
+                    }),
+                  "Status updated.",
+                );
+                setDetail(null);
+              }}
+            >
+              <CheckCheck size={16} />
+              {detail.status === "completed" ? "Reopen" : "Confirm complete"}
+            </button>
+            {detail.deadline && !detail.calendar_id && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  setApproval(detail);
+                  setDetail(null);
+                }}
+              >
+                Add to calendar
+              </button>
+            )}
+            <button
+              className="secondary"
+              onClick={async () => {
+                try {
+                  setDraft(
+                    (
+                      await api<{ draft: string }>(
+                        "/items/" + detail.id + "/follow-up",
+                      )
+                    ).draft,
+                  );
+                  setDetail(null);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              Draft follow-up
+            </button>
+          </div>
+        </Modal>
+      )}
+      {draft && (
+        <Modal title="Review your follow-up draft" close={() => setDraft("")}>
+          <p className="subtle">
+            Nothing has been sent. Edit this draft and copy it into your email
+            client when you’re ready.
+          </p>
+          <textarea
+            className="draft"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button
+            className="primary"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(draft)
+                .then(() => setMessage("Draft copied."))
+                .catch(() =>
+                  setError(
+                    "Clipboard unavailable. Select and copy the draft manually.",
+                  ),
+                )
+            }
+          >
+            Copy draft
+          </button>
+        </Modal>
+      )}
+      {approval && (
+        <Modal
+          title="Approve calendar addition"
+          close={() => setApproval(null)}
+        >
+          <h2>{approval.title}</h2>
+          <p>{date(approval.deadline)} · 30 minutes</p>
+          <p className="subtle">
+            {user.demo
+              ? "This is a simulated calendar event."
+              : "This will add an event to your primary Google Calendar."}{" "}
+            Check the calendar for conflicts before approving.
+          </p>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => {
+              void act(
+                () =>
+                  api("/items/" + approval.id + "/calendar", "POST", {
+                    approved: true,
+                  }),
+                user.demo
+                  ? "Calendar approval simulated."
+                  : "Event added to Google Calendar.",
+              );
+              setApproval(null);
+            }}
+          >
+            <CalendarDays size={16} />
+            Approve & add event
+          </button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const onClose = useRef(close);
+  onClose.current = close;
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement;
+    const node = root.current;
+    node?.focus();
+    const listener = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose.current();
+      if (event.key === "Tab" && node) {
+        const focusable = Array.from(
+          node.querySelectorAll<HTMLElement>(
+            "button,input,textarea,a[href],select",
+          ),
+        ).filter((e) => !e.hasAttribute("disabled"));
+        const first = focusable[0],
+          last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", listener);
+    return () => {
+      document.removeEventListener("keydown", listener);
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        ref={root}
+        tabIndex={-1}
+      >
+        <div className="modal-heading">
+          <strong>{title}</strong>
+          <button
+            className="icon-button"
+            aria-label="Close dialog"
+            onClick={close}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="modal-content">{children}</div>
+      </div>
+    </div>
+  );
+}

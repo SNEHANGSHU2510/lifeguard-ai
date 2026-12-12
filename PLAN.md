@@ -1,0 +1,46 @@
+# LifeGuard AI implementation roadmap
+
+Tagline: Your life. Your priorities. Nothing forgotten.
+
+## Architecture
+FastAPI JSON API; SQLAlchemy persistence (SQLite only for credential-free demo, PostgreSQL/Supabase for live); encrypted Google refresh tokens; opaque server-side sessions with HttpOnly cookies; React/Vite/Tailwind dashboard; structured Pydantic AI analyses; persistent responsibilities, commitments, feedback and notification outbox. One scheduler process coordinates synchronization and notification jobs. OAuth scopes limit email access to read-only. Calendar writes are individually approved.
+
+## Phases
+- [x] 1. Initialize backend, frontend and tooling.
+- [x] 2. Database schema, migrations, Google OAuth and user isolation implemented; live Google/Supabase acceptance pending.
+- [x] 3. Incremental Gmail sync, pagination, stale-history recovery and deduplication implemented and mock-tested.
+- [x] 4. Validated AI contracts, scoring, summaries, explanations and extraction; Gemini contract mock-tested.
+- [x] 5. Responsibility and PromiseKeeper lifecycle tracking with persistent status, owners, evidence and risk labels.
+- [x] 6. Same-thread context, deadline history and completion confirmation; general cross-thread semantic memory deferred.
+- [x] 7. WhatsApp outbox, bounded retry behavior, timezone-aware scheduling and opt-in preferences; live delivery pending.
+- [x] 8. Calendar approval/idempotency/conflicts and PDF/text analysis; real Calendar acceptance pending.
+- [x] 9. Responsive dashboard, analytics, search, themes, source details and settings; browser-tested.
+- [x] 10. Explicit feedback-based sender importance adaptation; bounded heuristic rather than model training.
+- [x] 11. Application security controls, tests and fixes; hosted security and provider acceptance pending.
+- [x] 12. Docker files and complete setup/deployment documentation written; container execution pending Docker availability.
+
+Checked phases mean implementation is present, not that external production integrations have been verified.
+
+## Environment inspection
+Workspace initially empty. Python, Node, npm, Git and Docker were not on PATH. Installed uv in `.tools`, uv-managed Python 3.12, a backend virtual environment, and portable Node 22 in `.tools`. Dependency lock files committed to project files. Git/Docker remain unavailable. Live provider verification requires user credentials and provider configuration.
+
+## Verification performed (13 December 2026, Asia/Kolkata)
+- Backend: 21 Pytest tests passed. Includes PDF parsing, authorization/isolation, CSRF, persistent changes, feedback, consent, outbox deduplication, thread-scoped history, OAuth state/PKCE, encryption/refresh, Gemini schema contracts, AI plan ID validation and WhatsApp timeout/rate-limit semantics.
+- Frontend: final TypeScript check and Vite production build passed. Chart code is lazy-loaded; main bundle 269.70 kB and chart chunk 424.61 kB before gzip, with no chunk-size warning.
+- Browser: 2 Playwright tests passed against the running application (desktop workflow and 390px mobile navigation/layout). Screenshot inspection performed.
+- Database: fresh SQLite Alembic upgrade through 0002 and schema drift check passed. A pre-existing auto-created demo database correctly rejected the initial migration; its current schema was verified and stamped locally. README separates demo bootstrap from production migrations.
+- Static checks: final Ruff check passed. Python and frontend sources formatted. npm dependency audit reported zero vulnerabilities at installation time.
+- Fixed during verification: invalid IANA timezone returned an internal error; frontend syntax error; sidebar controls overflowed short viewports; calendar demo additions did not appear on subsequent calendar reads; modal state changes repeatedly reset focus.
+
+## Remaining acceptance and limitations
+- No real Google, Gemini, Supabase or Twilio account was configured or contacted for application data. Provider tests use mocks; credentials/setup steps and live acceptance checklist are in README.md.
+- Docker build/run and PostgreSQL RLS execution were not tested locally (Docker/PostgreSQL unavailable).
+- One backend process only. Distributed workers/locks, background ingestion queue and large-mailbox optimization remain deployment extensions.
+- Memory is scoped to Gmail threads, not arbitrary cross-thread semantic matching. Demo extraction supports simple action keywords and explicit ISO timestamps; live extraction uses Gemini.
+- Completion requires user confirmation; follow-ups are copyable drafts only. Existing calendar events are not automatically updated when deadlines change.
+- Twilio acceptance is not a delivery receipt; webhook callbacks are not implemented. Ambiguous deliveries and crash-left `sending` entries require manual reconciliation to avoid duplicates.
+- PDF OCR is not included. Binary files are discarded after parsing; extracted text is retained until account deletion.
+- Non-failing Starlette/httpx test-client deprecation warning remains visible.
+
+## Handoff
+The final backend and frontend were restarted with the tested code and left running at http://localhost:5173. Start/stop scripts, .env.example, dependency locks, migrations, Dockerfiles, compose.yaml, README.md and AGENTS.md are present. No external credentials were requested or stored. Desktop and mobile screenshots are available under the ignored frontend/test-results directory.
