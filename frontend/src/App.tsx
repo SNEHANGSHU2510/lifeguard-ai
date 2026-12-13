@@ -100,6 +100,8 @@ export default function App() {
     [feedback, setFeedback] = useState(50);
   const upload = useRef<HTMLInputElement>(null);
   const [missingConfig, setMissingConfig] = useState<string[]>([]);
+  const refreshContext = useRef({ page, busy });
+  refreshContext.current = { page, busy };
   const zone = user?.preferences.timezone || "Asia/Kolkata";
   const date = (
     value: string | null,
@@ -135,6 +137,46 @@ export default function App() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+  useEffect(() => {
+    if (!user?.id) return;
+    let stopped = false;
+    let inFlight = false;
+    const timer = window.setInterval(
+      async () => {
+        if (inFlight || refreshContext.current.busy) return;
+        inFlight = true;
+        try {
+          const [updatedUser, updatedData, updatedCalendar] = await Promise.all(
+            [
+              api<User>("/me"),
+              api<Dashboard>("/dashboard"),
+              refreshContext.current.page === "Calendar"
+                ? api<CalendarData>("/calendar")
+                : Promise.resolve(null),
+            ],
+          );
+          if (stopped || refreshContext.current.busy) return;
+          setUser(updatedUser);
+          setData(updatedData);
+          if (updatedCalendar && refreshContext.current.page === "Calendar")
+            setCalendar(updatedCalendar);
+          // Preserve unsaved settings, drafts, filters and open dialogs.
+        } catch {
+          if (!stopped)
+            setError(
+              "Automatic refresh failed. Your current view is preserved; retrying in five minutes.",
+            );
+        } finally {
+          inFlight = false;
+        }
+      },
+      5 * 60 * 1000,
+    );
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [user?.id]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("lg-theme", dark ? "dark" : "light");

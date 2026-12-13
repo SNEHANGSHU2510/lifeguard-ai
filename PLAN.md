@@ -46,6 +46,7 @@ Workspace initially empty. Python, Node, npm, Git and Docker were not on PATH. I
 The final backend and frontend were restarted with the tested code and left running at http://localhost:5173. Start/stop scripts, .env.example, dependency locks, migrations, Dockerfiles, compose.yaml, README.md and AGENTS.md are present. No external credentials were requested or stored. Desktop and mobile screenshots are available under the ignored frontend/test-results directory.
 
 ## Live-default and GitHub follow-up
+- Added five-minute automatic dashboard refresh while signed in, including the open Calendar view. Preserves unsaved preferences, drafts, filters and dialogs; prevents overlapping refresh requests and clears the timer on logout/unmount. TypeScript check and production build passed; five-minute runtime timing has not been browser-tested.
 - User requested live mode as the main application, plus GitHub publication and clearer documentation.
 - Live mode is now the default; a safe setup screen lists missing configuration instead of exposing demo sign-in. The original demo remains an explicit development/test option.
 - Created ignored local `.env` with live mode and a generated encryption key. No real provider credentials have been supplied or verified.
