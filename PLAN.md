@@ -59,3 +59,9 @@ The final backend and frontend were restarted with the tested code and left runn
 - Supabase session-pooler connection succeeded; Alembic migrations through head applied successfully and schema drift check passed.
 - Moved the live-service configuration guard to API startup so database migrations do not require unrelated Google OAuth credentials. All 22 backend tests and Ruff pass after the change.
 - Google OAuth client ID and client secret remain missing. Gmail, Calendar and Twilio are not verified. Secrets remain in ignored local .env only.
+
+### OAuth callback fix (14 December 2026)
+- Google credentials are now present and Google returned an authorization code after consent.
+- Callback failed during ID-token validation: the local clock was three seconds behind the token issue time. Added a bounded 30-second clock-skew allowance to Google's verifier; signature, audience, issuer and expiry validation remain enabled.
+- Invalid identity tokens now produce a sanitized, actionable 400 response rather than an unhandled internal error.
+- All 24 backend tests pass, including callback session creation and rejection of invalid tokens. Browser sign-in must be restarted with a fresh OAuth state/code to verify the live fix. Gmail ingestion and Calendar/WhatsApp operations remain unverified.

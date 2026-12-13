@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
 from google.oauth2 import id_token
 from sqlalchemy import select
@@ -107,7 +108,18 @@ def callback(request: Request, state: str = "", code: str = "", db=Depends(get_d
             "code_verifier": verifier,
         },
     )
-    info = id_token.verify_oauth2_token(tokens["id_token"], GoogleRequest(), settings().google_client_id)
+    try:
+        info = id_token.verify_oauth2_token(
+            tokens["id_token"],
+            GoogleRequest(),
+            settings().google_client_id,
+            clock_skew_in_seconds=30,
+        )
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(
+            400,
+            "Google identity could not be verified. Check that your computer's date and time are set automatically, then start sign-in again from LifeGuard.",
+        ) from None
     if not info.get("email_verified"):
         raise HTTPException(403, "Google email must be verified")
     required = {
