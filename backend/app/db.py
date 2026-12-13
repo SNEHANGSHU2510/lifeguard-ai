@@ -97,6 +97,9 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+if settings().live_setup_errors():
+    raise RuntimeError("Live configuration is incomplete. Use app.launcher:create_app for setup status.")
+
 engine = create_engine(
     settings().database_url,
     pool_pre_ping=True,

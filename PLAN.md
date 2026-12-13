@@ -44,3 +44,12 @@ Workspace initially empty. Python, Node, npm, Git and Docker were not on PATH. I
 
 ## Handoff
 The final backend and frontend were restarted with the tested code and left running at http://localhost:5173. Start/stop scripts, .env.example, dependency locks, migrations, Dockerfiles, compose.yaml, README.md and AGENTS.md are present. No external credentials were requested or stored. Desktop and mobile screenshots are available under the ignored frontend/test-results directory.
+
+## Live-default and GitHub follow-up
+- User requested live mode as the main application, plus GitHub publication and clearer documentation.
+- Live mode is now the default; a safe setup screen lists missing configuration instead of exposing demo sign-in. The original demo remains an explicit development/test option.
+- Created ignored local `.env` with live mode and a generated encryption key. No real provider credentials have been supplied or verified.
+- Expanded README with feature descriptions, navigation, live onboarding, variable tables, architecture and troubleshooting.
+- Repository already exists at https://github.com/SNEHANGSHU2510/lifeguard-ai on branch main. Existing public visibility is preserved.
+- Backend verification: 22 tests passed, including a setup-status test that verifies no secret values are returned.
+- Final live-default verification: production frontend build passed; live setup Playwright test passed. Local health reports configuration_required with demo=false. DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GEMINI_API_KEY remain missing. No real email processing or WhatsApp delivery is claimed.

@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file="../.env", extra="ignore")
-    demo_mode: bool = True
+    demo_mode: bool = False
     database_url: str = "sqlite:///./lifeguard.db"
     frontend_url: str = "http://localhost:5173"
     public_api_url: str = "http://localhost:8000"
@@ -29,15 +29,24 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_live(self):
         ZoneInfo(self.timezone)
-        if not self.demo_mode:
-            from cryptography.fernet import Fernet
-
-            if not self.database_url.startswith("postgresql"):
-                raise ValueError("Live mode requires PostgreSQL")
-            Fernet(self.token_encryption_key.encode())
-            if not self.google_client_id or not self.google_client_secret or not self.gemini_api_key:
-                raise ValueError("Live mode requires Google OAuth and Gemini credentials")
         return self
+
+    def live_setup_errors(self):
+        if self.demo_mode:
+            return []
+        from cryptography.fernet import Fernet
+
+        missing = []
+        if not self.database_url.startswith("postgresql"):
+            missing.append("DATABASE_URL (Supabase PostgreSQL connection string)")
+        try:
+            Fernet(self.token_encryption_key.encode())
+        except (ValueError, TypeError):
+            missing.append("TOKEN_ENCRYPTION_KEY")
+        for key in ("google_client_id", "google_client_secret", "gemini_api_key"):
+            if not getattr(self, key):
+                missing.append(key.upper())
+        return missing
 
 
 @lru_cache

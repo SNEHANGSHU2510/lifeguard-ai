@@ -96,9 +96,10 @@ export default function App() {
     [approval, setApproval] = useState<Item | null>(null);
   const [dark, setDark] = useState(localStorage.getItem("lg-theme") === "dark"),
     [mobile, setMobile] = useState(false),
-    [demo, setDemo] = useState(true),
+    [demo, setDemo] = useState(false),
     [feedback, setFeedback] = useState(50);
   const upload = useRef<HTMLInputElement>(null);
+  const [missingConfig, setMissingConfig] = useState<string[]>([]);
   const zone = user?.preferences.timezone || "Asia/Kolkata";
   const date = (
     value: string | null,
@@ -122,8 +123,11 @@ export default function App() {
     setData(d);
   }
   useEffect(() => {
-    api<{ demo: boolean }>("/health")
-      .then((h) => setDemo(h.demo))
+    api<{ demo: boolean; missing?: string[] }>("/health")
+      .then((h) => {
+        setDemo(h.demo);
+        setMissingConfig(h.missing || []);
+      })
       .catch(() =>
         setError("Backend is unavailable. Start the API on port 8000."),
       );
@@ -212,6 +216,40 @@ export default function App() {
         <LoaderCircle className="spin" />
       </div>
     );
+  if (missingConfig.length)
+    return (
+      <div className="login">
+        <div className="login-card">
+          <div className="brand-symbol">
+            <ShieldCheck size={30} />
+          </div>
+          <Badge tone="green">LIVE MODE</Badge>
+          <h1>Connect your services.</h1>
+          <p>
+            LifeGuard is set to use real accounts. No sample data is loaded.
+          </p>
+          <p className="muted">
+            Add these settings to the local .env file, then restart the backend:
+          </p>
+          <ul>
+            {missingConfig.map((key) => (
+              <li key={key}>
+                <code>{key}</code>
+              </li>
+            ))}
+          </ul>
+          <p className="footnote">
+            Google redirect URI: http://localhost:8000/api/auth/callback. Follow
+            the live setup steps in README.md. Keep credentials out of chat and
+            GitHub.
+          </p>
+          <button className="primary" onClick={() => window.location.reload()}>
+            Check setup again
+          </button>
+        </div>
+      </div>
+    );
+
   if (!user || !data)
     return (
       <div className="login">
