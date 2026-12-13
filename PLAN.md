@@ -53,3 +53,9 @@ The final backend and frontend were restarted with the tested code and left runn
 - Repository already exists at https://github.com/SNEHANGSHU2510/lifeguard-ai on branch main. Existing public visibility is preserved.
 - Backend verification: 22 tests passed, including a setup-status test that verifies no secret values are returned.
 - Final live-default verification: production frontend build passed; live setup Playwright test passed. Local health reports configuration_required with demo=false. DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GEMINI_API_KEY remain missing. No real email processing or WhatsApp delivery is claimed.
+
+### Live connection progress
+- Gemini accepted the configured API key and returned the configured model in its model listing. Generation remains untested.
+- Supabase session-pooler connection succeeded; Alembic migrations through head applied successfully and schema drift check passed.
+- Moved the live-service configuration guard to API startup so database migrations do not require unrelated Google OAuth credentials. All 22 backend tests and Ruff pass after the change.
+- Google OAuth client ID and client secret remain missing. Gmail, Calendar and Twilio are not verified. Secrets remain in ignored local .env only.

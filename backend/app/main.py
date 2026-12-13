@@ -19,6 +19,9 @@ from .schemas import Approval, Feedback, ItemPatch, Preferences, category
 from .security import current_user, utc
 from .services import dispatch, schedule_notifications, sync_user, tick
 
+if settings().live_setup_errors():
+    raise RuntimeError("Live configuration is incomplete. Use app.launcher:create_app for setup status.")
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 # HTTP client logs can contain sensitive URL query parameters.
 logging.getLogger("httpx").setLevel(logging.WARNING)
