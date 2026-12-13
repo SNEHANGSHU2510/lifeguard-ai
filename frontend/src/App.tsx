@@ -178,6 +178,45 @@ export default function App() {
     };
   }, [user?.id]);
   useEffect(() => {
+    if (!user?.id) return;
+    let stopped = false;
+    let inFlight = false;
+    let previous = "";
+    const checkSync = async () => {
+      if (inFlight || refreshContext.current.busy) return;
+      inFlight = true;
+      try {
+        const status = await api<{
+          synced_at: string | null;
+          error: string | null;
+          email_count: number;
+        }>("/sync/status");
+        const signature = JSON.stringify(status);
+        if (signature !== previous) {
+          const [updatedUser, updatedData] = await Promise.all([
+            api<User>("/me"),
+            api<Dashboard>("/dashboard"),
+          ]);
+          if (!stopped && !refreshContext.current.busy) {
+            setUser(updatedUser);
+            setData(updatedData);
+            previous = signature;
+          }
+        }
+      } catch {
+        // A transient status failure is retried; keep the current view intact.
+      } finally {
+        inFlight = false;
+      }
+    };
+    void checkSync();
+    const timer = window.setInterval(checkSync, 10000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [user?.id]);
+  useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("lg-theme", dark ? "dark" : "light");
   }, [dark]);

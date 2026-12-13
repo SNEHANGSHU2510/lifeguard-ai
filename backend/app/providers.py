@@ -66,7 +66,10 @@ class Google:
                 params = {"startHistoryId": history_id, "historyTypes": "messageAdded", "maxResults": 100}
                 path = "gmail/v1/users/me/history"
             else:
-                params = {"maxResults": 100, "q": "in:anywhere -in:spam -in:trash -in:drafts"}
+                params = {
+                    "maxResults": 100,
+                    "q": f"in:anywhere -in:spam -in:trash -in:drafts newer_than:{settings().sync_recent_days}d",
+                }
                 path = "gmail/v1/users/me/messages"
             if page:
                 params["pageToken"] = page

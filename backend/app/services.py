@@ -76,10 +76,16 @@ def sync_user(db, user):
         return 0
     with sync_lock:
         try:
+            # A queued request must use the checkpoint committed by the previous sync.
+            db.refresh(user)
             google = Google(db, user)
             ids, cursor = google.messages(user.history_id)
+            if user.history_id:
+                # Reconcile the recent window too, so new arrivals and interrupted
+                # initial scans are picked up without replaying the whole mailbox.
+                recent_ids, _ = google.message_ids()
+                ids = list(dict.fromkeys(recent_ids + ids))
             count = 0
-            # Analyze oldest messages first to preserve chronological commitment context.
             messages = []
             for message_id in ids:
                 if not db.scalar(
@@ -90,8 +96,19 @@ def sync_user(db, user):
                     except httpx.HTTPStatusError as exc:
                         if exc.response.status_code != 404:
                             raise
-            for message in sorted(messages, key=lambda m: m["received_at"]):
-                count += ingest(db, user, message)
+            # Prioritize recently active threads while preserving the order of
+            # promises and completion evidence within each thread.
+            threads = {}
+            for message in messages:
+                threads.setdefault(message["thread_id"], []).append(message)
+            ordered_threads = sorted(
+                threads.values(), key=lambda group: max(m["received_at"] for m in group), reverse=True
+            )
+            for group in ordered_threads:
+                for message in sorted(group, key=lambda m: m["received_at"]):
+                    count += ingest(db, user, message)
+            if count:
+                user.daily_plan = {}
             user.history_id, user.synced_at, user.sync_error = cursor, now(), None
             db.commit()
             return count

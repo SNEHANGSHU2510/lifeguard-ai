@@ -1,7 +1,7 @@
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Kolkata"
     scheduler_enabled: bool = True
     sync_interval_minutes: int = 5
+    sync_recent_days: int = Field(default=30, ge=1, le=365)
 
     @model_validator(mode="after")
     def validate_live(self):

@@ -7,7 +7,7 @@ from pathlib import Path
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from .auth import router as auth_router
 from .config import settings
@@ -206,6 +206,15 @@ def dashboard(user=Depends(current_user), db=Depends(get_db)):
 @app.post("/api/sync")
 def sync(user=Depends(current_user), db=Depends(get_db)):
     return {"processed": sync_user(db, user), "demo": settings().demo_mode}
+
+
+@app.get("/api/sync/status")
+def sync_status(user=Depends(current_user), db=Depends(get_db)):
+    return {
+        "synced_at": utc(user.synced_at).isoformat() if user.synced_at else None,
+        "error": user.sync_error,
+        "email_count": db.scalar(select(func.count()).select_from(Email).where(Email.user_id == user.id)),
+    }
 
 
 @app.post("/api/plan")
