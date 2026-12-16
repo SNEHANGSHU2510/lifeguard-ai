@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import HeroLogin, { Copyright } from "./HeroLogin";
 import WhatsAppDigest from "./ManualWhatsAppDigest";
+import { digestHours } from "./whatsappDigest";
 const ActivityChart = lazy(() => import("./ActivityChart"));
 import {
   api,
@@ -1392,7 +1393,9 @@ export default function App() {
                           <strong>
                             {n.kind === "test"
                               ? `${n.channel === "telegram" ? "Telegram" : "WhatsApp"} connection test`
-                              : `${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)} report`}
+                              : n.kind === "trial_reminder"
+                                ? "Twilio trial check-in"
+                                : `${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)} report`}
                           </strong>
                           {n.kind !== "test" && (
                             <Badge>
@@ -1603,7 +1606,7 @@ export default function App() {
                     <label className="toggle-row">
                       <span>
                         {user.whatsapp_setup.mode === "trial"
-                          ? "Enable WhatsApp test messages"
+                          ? "Enable WhatsApp trial messages"
                           : "Enable WhatsApp notifications"}
                       </span>
                       <input
@@ -1613,16 +1616,49 @@ export default function App() {
                           setPrefs({
                             ...prefs,
                             whatsapp_enabled: e.target.checked,
+                            whatsapp_trial_reminders_enabled:
+                              e.target.checked &&
+                              Boolean(prefs.whatsapp_trial_reminders_enabled),
                           })
                         }
                       />
                     </label>
                     {user.whatsapp_setup.mode === "trial" && (
-                      <p className="footnote">
-                        Twilio trial is test-only. Automatic WhatsApp reports
-                        and alerts are paused; Telegram scheduling is
-                        unaffected.
-                      </p>
+                      <>
+                        <label className="toggle-row">
+                          <span>Enable twice-daily Twilio check-ins</span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(
+                              prefs.whatsapp_trial_reminders_enabled,
+                            )}
+                            disabled={
+                              !prefs.whatsapp_trial_reminders_enabled &&
+                              (!user.whatsapp_setup.configured ||
+                                !prefs.whatsapp_enabled ||
+                                !prefs.whatsapp_number)
+                            }
+                            onChange={(e) =>
+                              setPrefs({
+                                ...prefs,
+                                whatsapp_trial_reminders_enabled:
+                                  e.target.checked,
+                              })
+                            }
+                          />
+                        </label>
+                        <p className="footnote">
+                          Scheduled at {digestHours(prefs.daily_hour)} (
+                          {prefs.timezone}). At most one automatic trial
+                          submission per 12 hours across this installation. Your
+                          phone receives the fixed Twilio sample, which may
+                          mention fictional appointments or outages, not your
+                          actual email or task data. Treat it only as a prompt
+                          to open LifeGuard and generate your manual digest.
+                          Messages consume trial quota. Verify the template
+                          before enabling.
+                        </p>
+                      </>
                     )}
                   </div>
                   <label>
@@ -1631,7 +1667,11 @@ export default function App() {
                       placeholder="+919876543210"
                       value={prefs.whatsapp_number}
                       onChange={(e) =>
-                        setPrefs({ ...prefs, whatsapp_number: e.target.value })
+                        setPrefs({
+                          ...prefs,
+                          whatsapp_number: e.target.value,
+                          whatsapp_trial_reminders_enabled: false,
+                        })
                       }
                     />
                   </label>
@@ -1657,7 +1697,7 @@ export default function App() {
                     Only enter a WhatsApp number that you own or have permission
                     to use.{" "}
                     {user.whatsapp_setup.mode === "trial"
-                      ? "Enabling WhatsApp allows manual tests at this number."
+                      ? "Enabling WhatsApp permits tests, and separately opted-in preset check-ins, at this number."
                       : "Enabling WhatsApp opts you into reports at this number."}{" "}
                     {user.demo
                       ? "In demo mode all deliveries are simulated."
@@ -1703,7 +1743,7 @@ export default function App() {
                               : name === "telegram"
                                 ? "Free private-chat alerts"
                                 : user.whatsapp_setup.mode === "trial"
-                                  ? "Preset template tests only"
+                                  ? "Preset tests and optional check-ins"
                                   : "Proactive daily updates"}
                         </small>
                       </div>
@@ -1884,9 +1924,10 @@ export default function App() {
                       <p className="footnote">
                         Twilio Try out WhatsApp uses a preset template and a
                         verified, joined recipient. Send a manual test to check
-                        delivery. Daily reports and alerts are not sent in trial
-                        mode. Use the manual digest below for custom content
-                        without using Twilio credits.
+                        delivery, or enable twice-daily preset check-ins in
+                        Notification preferences. Actual email and task details
+                        cannot be sent through the trial API. Use the manual
+                        digest for custom content without using Twilio credits.
                       </p>
                     ) : user.whatsapp_setup.mode === "sandbox" ? (
                       <p className="footnote">
