@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
+    twilio_sandbox_mode: bool = False
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_whatsapp_from: str = ""

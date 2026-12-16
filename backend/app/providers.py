@@ -146,23 +146,6 @@ class Google:
 
 
 def whatsapp(number, body, kind):
-    cfg = settings()
-    template = cfg.twilio_daily_template_sid if kind == "daily" else cfg.twilio_alert_template_sid
-    if not all([cfg.twilio_account_sid, cfg.twilio_auth_token, cfg.twilio_whatsapp_from, template]):
-        raise ValueError("Twilio credentials and approved content templates are required")
-    import json
+    from .whatsapp import send_message
 
-    # Do not automatically retry ambiguous message submissions: Twilio may have accepted them.
-    with httpx.Client(timeout=30) as client:
-        response = client.post(
-            f"https://api.twilio.com/2010-04-01/Accounts/{cfg.twilio_account_sid}/Messages.json",
-            auth=(cfg.twilio_account_sid, cfg.twilio_auth_token),
-            data={
-                "From": cfg.twilio_whatsapp_from,
-                "To": "whatsapp:" + number,
-                "ContentSid": template,
-                "ContentVariables": json.dumps({"1": body[:1500]}),
-            },
-        )
-        response.raise_for_status()
-        return response.json()["sid"]
+    return send_message(number, body, kind)
