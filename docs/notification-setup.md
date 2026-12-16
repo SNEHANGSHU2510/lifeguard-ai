@@ -92,6 +92,18 @@ If your bot is blocked or the token changes to a different bot, disconnect/recon
 
 **Limitation:** The new trial does not permit custom message bodies or template variables. A test delivers the selected Twilio preset (which may contain sample appointment information). To prevent misleading messages and conserve the limited trial quota, LifeGuard pauses automatic WhatsApp alerts and reports in this mode, including any previously pending automatic WhatsApp submissions. Telegram remains independent. Quotas and trial expiry are controlled by Twilio. Before switching to production, turn off the WhatsApp opt-in, then configure real approved templates, review costs and opt in again if desired.
 
+#### Manual WhatsApp digest (works without Twilio credits)
+
+LifeGuard can prepare one custom report for manual sending using your synced inbox, task tracker and Google Calendar. This does not change trial restrictions or create any automatic messages.
+
+1. In **Settings & integrations**, save your own international WhatsApp number. The Twilio test toggle can be on or off; manual sharing is independent of it and does not require Twilio credentials.
+2. In **WhatsApp connection**, click **Prepare manual WhatsApp digest**, or open **Notifications** directly.
+3. Click **Generate 12-hour digest**. The report contains the highest-scored critical email (or highest recent important email), a 12-hour inbox count, other important subjects, pending tasks prioritized by deadline, and events over the next 24 hours. An older critical email is explicitly labelled. The mailbox's last sync time is shown; a failed Calendar request is labelled unavailable. Long sections show a count of omitted entries; full details remain in LifeGuard.
+4. Review the editable draft, remove any private information you do not want to share, then click **Share digest on WhatsApp** to open a short prefilled draft. The recipient is the saved number; verify the chat and press **Send** in WhatsApp. For longer or sensitive reports, use **Copy digest** and **Open WhatsApp chat**, then paste and send. The prefilled click-to-chat URL includes the message; copying separately avoids putting report text in a URL.
+5. Repeat at the suggested times (default 08:00 and 20:00 in your settings timezone). These are manual check-ins, not a background schedule or delivery limit. No Twilio message is generated and manual shares are not included in provider delivery history. Demo mode generates synthetic drafts and does not open a real chat.
+
+The existing **Send test WhatsApp** option still sends a fixed Twilio trial template and consumes the provider's trial quota. Keep it for occasional connection testing only.
+
 ### B. Legacy Sandbox test setup (not a permanent free service)
 
 1. Sign in to [Twilio Console](https://console.twilio.com/). Copy the Account SID (starts `AC`) and Auth Token from your account dashboard.
