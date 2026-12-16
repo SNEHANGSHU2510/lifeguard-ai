@@ -29,6 +29,12 @@ test("sync stays responsive, shows progress, and renders saved email without a r
         preferences,
         synced_at: phase === "completed" ? "2026-12-16T10:00:00Z" : null,
         sync_error: null,
+        whatsapp_setup: {
+          mode: "production",
+          configured: false,
+          missing: ["TWILIO_AUTH_TOKEN"],
+          sender: null,
+        },
         integrations: {
           google: "connected",
           gemini: "configured",

@@ -199,14 +199,41 @@ Daily plans use Gemini when generated via **Refresh plan** or the scheduled dail
 
 ### 4. Twilio WhatsApp
 
-1. Configure a Twilio WhatsApp sender and obtain recipient opt-in. Follow the Twilio console's Sandbox joining instructions for testing, or register your WhatsApp Business sender for production.
-2. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_WHATSAPP_FROM` (format: `whatsapp:+...`).
-3. Create approved WhatsApp **Content Templates** for daily reports and alerts. Each must support a single `{{1}}` text variable. Put their `HX...` Content SIDs in `TWILIO_DAILY_TEMPLATE_SID` and `TWILIO_ALERT_TEMPLATE_SID`. Verify the content format and permitted variable length with your approved template. Proactive messages outside the customer-service window require approved templates.
-4. In app Settings, enter your destination in E.164 format, choose timezone and report hour, and explicitly enable WhatsApp. Critical and deadline alerts can be toggled separately.
+#### Quick start: sandbox (testing only)
+
+1. Sign in at [Twilio Console](https://console.twilio.com/). Activate the WhatsApp Sandbox in the legacy console (Messaging → Try it out → Send a WhatsApp message). Follow the displayed joining instructions from your own WhatsApp phone. If your new trial account only offers Try out WhatsApp, check whether it supports a sandbox/free-form messages; account and country restrictions can apply.
+2. Copy the Account SID and Auth Token from your console into the repository-root **local** `.env`. Never put these in GitHub, frontend variables or chat. For the legacy shared sandbox sender, use:
+
+   ```dotenv
+   TWILIO_SANDBOX_MODE=true
+   TWILIO_ACCOUNT_SID=AC...your-account-sid...
+   TWILIO_AUTH_TOKEN=...your-auth-token...
+   TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
+   TWILIO_DAILY_TEMPLATE_SID=
+   TWILIO_ALERT_TEMPLATE_SID=
+   ```
+
+   Use the sender actually displayed by Twilio. Keep the existing working database, Google and Gemini settings. Live Twilio requires `DEMO_MODE=false`. Sandbox mode does not require custom template SIDs.
+3. Back up your live database and run `uv run alembic upgrade head` from `backend` to apply migration `0003` if needed. For an older disposable demo SQLite database, use a fresh demo DB filename (keep a backup if it contains any desired test data). Restart the API and frontend.
+4. Send the join message (or scan the QR code) shown in the sandbox console. Then send a message to the sandbox from your phone to open the 24-hour customer-service window. The sandbox membership expires after three days; rejoin when needed. Free-form sandbox messages do not work outside an open window. Sandbox is not suitable for reliable scheduled notifications or production use; normal Twilio charges and trial limitations may apply.
+5. Sign in to LifeGuard, go to **Settings & integrations**, enter your own opted-in WhatsApp number in E.164 format (for example `+91…`), enable the notification toggle and click **Save preferences**. The **WhatsApp connection** panel shows missing server configuration and the operating mode. Only the saved number is used. Enabling WhatsApp can also activate the regular schedule, so use a dedicated test workspace/account if you do not want inbox summaries sent.
+6. Click **Send test WhatsApp**. This sends a fixed test message, not your mail content. Check the Notifications page, the Twilio Messaging Logs and your phone. You may send one test per minute. Demo mode instead offers **Simulate test message** and never contacts Twilio.
+
+See the [official sandbox instructions](https://www.twilio.com/docs/whatsapp/sandbox).
+
+#### Production sender and approved templates
+
+1. Register a WhatsApp Business sender in Twilio, obtaining consent from each intended recipient. Set `TWILIO_SANDBOX_MODE=false` and `TWILIO_WHATSAPP_FROM=whatsapp:+...` to that sender.
+2. In Twilio's Content Template Builder, obtain approved templates for the daily report and alerts (including the test message). Each must accept one `{{1}}` text variable for the message. For example, propose `LifeGuard AI daily action plan: {{1}}. Open LifeGuard AI for details.` and `LifeGuard AI notification: {{1}}. Open LifeGuard AI for details.` These examples are not approved templates; Twilio/WhatsApp must approve the actual content. LifeGuard collapses line breaks and caps the variable at 900 characters (including an ellipsis if shortened); keep the static text short and verify the permitted variable length and message category. Fill in both `HX...` Content SIDs in `.env`. Outside the service window, proactive WhatsApp messages require approved templates.
+3. Restart the backend, save the recipient preferences, send an explicit test and verify actual receipt before relying on daily reports. Review message costs, account limits and data handling rules before enabling production delivery. The provider status in the app means configuration is syntactically complete, not that the account, sender or templates have been verified.
+
+#### Notification schedule and delivery tracking
 
 The scheduler checks every minute. Gmail synchronization defaults to every five minutes. Critical notifications are queued during ingestion, then dispatched by the scheduler. Daily reports are sent once per local calendar date at or after the chosen hour; deadline reminders cover items due within 24 hours and overdue items. Deduplication keys include the user, item, local date and current deadline.
 
-Delivery status `accepted` means Twilio accepted the request, **not** that the phone received it. Delivery callbacks are not implemented. A definite 429 rejection can retry on a later tick, up to four attempts. An ambiguous timeout becomes `delivery_unknown` and is not blindly resent. A process crash after marking `sending` requires manual reconciliation in Twilio. This prevents automatic duplicate submissions, but does not promise distributed exactly-once delivery. Configuration failures remain visible as `configuration_required`; correct configuration and inspect the outbox before deciding whether to requeue anything.
+`accepted` means Twilio accepted the request, not delivery. LifeGuard polls stored provider message references via the authenticated Messages REST API, updates status (queued, sent, delivered, read, failed or undelivered), and shows numeric provider error codes with safe troubleshooting hints. Polling checks up to ten eligible records per run, at least one minute apart, for seven days. The scheduler performs checks automatically; **Notifications → Check delivery** checks your account's eligible messages immediately without sending a message. No public webhook is required for polling. Read confirmation depends on the recipient's device/settings.
+
+Only a definite 429 rejection is retried automatically, up to four attempts. Network timeouts, HTTP 408/5xx and malformed successful submission responses become `delivery_unknown`; they are not blindly retried. A process crash after marking `sending` requires manual reconciliation in Twilio. These safeguards do not promise distributed exactly-once delivery. Configuration failures remain visible as `configuration_required`; correct configuration and send a new test. Disabling WhatsApp or changing the phone cancels pending reports; previous failed or ambiguous messages are retained for review. Do not resend ambiguous messages without consulting Twilio Messaging Logs.
 
 ## Environment variables
 
@@ -227,9 +254,10 @@ Copy the complete template from [`.env.example`](.env.example). Fill in the requ
 | `TOKEN_ENCRYPTION_KEY` | Encrypt Google credentials | Required in live mode |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth credentials | Required in live mode |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI access and model | Key required in live mode |
+| `TWILIO_SANDBOX_MODE` | Use the legacy WhatsApp Sandbox free-form test mode | `false`; set `true` for sandbox testing |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | WhatsApp service credentials | Required for real notifications |
-| `TWILIO_WHATSAPP_FROM` | Approved WhatsApp sender | Format: `whatsapp:+...` |
-| `TWILIO_DAILY_TEMPLATE_SID`, `TWILIO_ALERT_TEMPLATE_SID` | Approved templates | Required for real notifications |
+| `TWILIO_WHATSAPP_FROM` | Registered or sandbox WhatsApp sender | Format: `whatsapp:+...` |
+| `TWILIO_DAILY_TEMPLATE_SID`, `TWILIO_ALERT_TEMPLATE_SID` | Approved templates | Required in production mode |
 
 The destination phone number, report hour and alert toggles are saved through **Settings** in the app. They are separate from server configuration.
 
@@ -363,8 +391,9 @@ Terminate TLS at a trusted reverse proxy in front of `127.0.0.1:8080`. Configure
 | `table users already exists` | You may be migrating the auto-created demo database. Use a separate fresh database for live mode. |
 | PDF has no extractable text | Use an unencrypted text-based PDF. OCR for scanned files is not included. |
 | Notifications do not appear | Enable WhatsApp in Settings, enter a number and check the report hour/timezone. Demo has a **Run demo schedule** button. |
-| `configuration_required` | Check Twilio credentials, sender and both approved template SIDs. |
+| `configuration_required` | Check the WhatsApp connection panel in Settings: credentials and sender, plus both approved template SIDs in production. |
 | `delivery_unknown` | Inspect Twilio logs before resending; the first submission might have succeeded. |
+| Twilio `63015` / `63016` | Rejoin the sandbox or open a 24-hour chat window; use approved templates for production. |
 | Demo changes disappear after signing in again | A new demo sign-in creates a new sample workspace. Keep the existing session to retain changes. |
 
 With the Windows helper script, logs are in `.runtime/backend-error.log` and `.runtime/frontend-error.log`. With manual startup, read the terminal output. Logs, databases, local runtimes and `.env` are excluded from GitHub.

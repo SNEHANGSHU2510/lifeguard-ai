@@ -95,6 +95,12 @@ test("redesigned pages render real-shaped data and keep task and calendar contro
         preferences,
         synced_at: "2026-12-17T10:00:00Z",
         sync_error: null,
+        whatsapp_setup: {
+          mode: "production",
+          configured: false,
+          missing: ["TWILIO_AUTH_TOKEN"],
+          sender: null,
+        },
         integrations: {
           google: "connected",
           gemini: "configured",

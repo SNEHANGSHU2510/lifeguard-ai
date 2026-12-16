@@ -49,15 +49,13 @@ test("demo inbox, task persistence, feedback, document extraction and settings",
     page.getByRole("button", { name: "Reopen Invoice payment reminder" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Documents", exact: true }).click();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "registration.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        "Please complete registration. Deadline 2027-01-10T12:00:00+05:30.",
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "registration.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "Please complete registration. Deadline 2027-01-10T12:00:00+05:30.",
+    ),
+  });
   await expect(
     page.getByRole("button").filter({ hasText: "registration.txt" }),
   ).toBeVisible();
@@ -75,9 +73,14 @@ test("demo inbox, task persistence, feedback, document extraction and settings",
   await page.getByLabel("Enable WhatsApp notifications").check();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await expect(page.getByRole("status")).toContainText("Preferences saved");
+  await page.getByRole("button", { name: "Simulate test message" }).click();
+  await expect(page.getByRole("status")).toContainText("Test recorded");
   await page
     .getByRole("button", { name: "Notifications", exact: true })
     .click();
+  await expect(
+    page.getByText("WhatsApp connection test", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Run demo schedule" }).click();
   await expect(
     page.getByText("simulated", { exact: true }).first(),

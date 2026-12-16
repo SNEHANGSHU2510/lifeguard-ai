@@ -28,6 +28,12 @@ export type User = {
   synced_at: string | null;
   sync_error: string | null;
   integrations: Record<string, string>;
+  whatsapp_setup: {
+    mode: "demo" | "sandbox" | "production";
+    configured: boolean;
+    missing: string[];
+    sender: string | null;
+  };
 };
 export type Email = {
   id: string;
@@ -66,6 +72,9 @@ export type Notice = {
   status: string;
   created_at: string;
   attempts: number;
+  error_code: string | null;
+  error_hint: string | null;
+  status_checked_at: string | null;
 };
 export type Dashboard = {
   emails: Email[];

@@ -17,7 +17,17 @@ from .planning import daily_plan
 from .providers import Google
 from .schemas import Approval, Feedback, ItemPatch, Preferences, category
 from .security import current_user, utc
-from .services import dispatch, get_sync_progress, schedule_notifications, start_sync, tick
+from .services import (
+    dispatch,
+    dispatch_lock,
+    enqueue,
+    get_sync_progress,
+    reconcile_delivery,
+    schedule_notifications,
+    start_sync,
+    tick,
+)
+from .whatsapp import error_hint, setup_status
 
 if settings().live_setup_errors():
     raise RuntimeError("Live configuration is incomplete. Use app.launcher:create_app for setup status.")
@@ -83,6 +93,7 @@ def health():
 
 @app.get("/api/me")
 def me(user=Depends(current_user)):
+    whatsapp = setup_status()
     return {
         "id": user.id,
         "name": user.name,
@@ -91,6 +102,7 @@ def me(user=Depends(current_user)):
         "preferences": Preferences.model_validate(user.preferences),
         "synced_at": user.synced_at,
         "sync_error": user.sync_error,
+        "whatsapp_setup": whatsapp,
         "integrations": {
             "google": "demo" if settings().demo_mode else "connected" if user.tokens else "disconnected",
             "gemini": "demo"
@@ -101,9 +113,7 @@ def me(user=Depends(current_user)):
             "whatsapp": "simulated"
             if settings().demo_mode
             else "configured"
-            if settings().twilio_account_sid
-            and settings().twilio_alert_template_sid
-            and settings().twilio_daily_template_sid
+            if whatsapp["configured"]
             else "missing",
         },
     }
@@ -181,6 +191,9 @@ def dashboard(user=Depends(current_user), db=Depends(get_db)):
                 "status": n.status,
                 "created_at": utc(n.created_at),
                 "attempts": n.attempts,
+                "error_code": n.error_code,
+                "error_hint": error_hint(n.error_code),
+                "status_checked_at": utc(n.status_checked_at) if n.status_checked_at else None,
             }
             for n in notifications
         ],
@@ -275,8 +288,17 @@ def follow_up(item_id: str, user=Depends(current_user), db=Depends(get_db)):
 def preferences(payload: Preferences, user=Depends(current_user), db=Depends(get_db)):
     if payload.whatsapp_enabled and not payload.whatsapp_number:
         raise HTTPException(422, "Add a WhatsApp phone number before enabling notifications")
-    user.preferences = payload.model_dump()
-    db.commit()
+    with dispatch_lock:
+        db.refresh(user)
+        old = Preferences.model_validate(user.preferences)
+        if not payload.whatsapp_enabled or old.whatsapp_number != payload.whatsapp_number:
+            # Never redirect previously queued private content to a different phone.
+            for notice in db.scalars(
+                select(Notification).where(Notification.user_id == user.id, Notification.status == "pending")
+            ):
+                notice.status = "canceled"
+        user.preferences = payload.model_dump()
+        db.commit()
     return user.preferences
 
 
@@ -285,8 +307,46 @@ def preview_notifications(user=Depends(current_user), db=Depends(get_db)):
     if not settings().demo_mode:
         raise HTTPException(400, "Manual simulation is only available in demo mode")
     schedule_notifications(db, user)
-    dispatch(db)
+    dispatch(db, user_id=user.id)
     return {"ok": True}
+
+
+@app.post("/api/notifications/test")
+def test_notification(user=Depends(current_user), db=Depends(get_db)):
+    """An explicit, rate-limited test to the saved and opted-in phone only."""
+    with dispatch_lock:
+        db.refresh(user)
+        prefs = Preferences.model_validate(user.preferences)
+        if not prefs.whatsapp_enabled or not prefs.whatsapp_number:
+            raise HTTPException(422, "Save a WhatsApp number and enable notifications first")
+        if not setup_status()["configured"]:
+            raise HTTPException(409, "Configure Twilio in the backend environment and restart first")
+        recent = db.scalar(
+            select(Notification.id)
+            .where(
+                Notification.user_id == user.id,
+                Notification.kind == "test",
+                Notification.created_at >= now() - timedelta(minutes=1),
+            )
+            .limit(1)
+        )
+        if recent:
+            raise HTTPException(429, "Wait one minute before sending another test")
+        notice = enqueue(
+            db,
+            user,
+            "test:" + now().isoformat(),
+            "test",
+            "LifeGuard AI test message. Your WhatsApp notification connection is being checked.",
+        )
+        db.commit()
+        dispatch(db, user_id=user.id, notification_id=notice.id)
+        return {"id": notice.id, "status": notice.status, "error_hint": error_hint(notice.error_code)}
+
+
+@app.post("/api/notifications/reconcile")
+def refresh_delivery(user=Depends(current_user), db=Depends(get_db)):
+    return {"checked": reconcile_delivery(db, user_id=user.id)}
 
 
 def event_bounds(event):
