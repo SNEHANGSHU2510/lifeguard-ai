@@ -1594,7 +1594,7 @@ export default function App() {
                       </p>
                     )}
                     <label className="toggle-row">
-                      <span>Enable WhatsApp notifications</span>
+                      <span>{user.whatsapp_setup.mode === "trial" ? "Enable WhatsApp test messages" : "Enable WhatsApp notifications"}</span>
                       <input
                         type="checkbox"
                         checked={prefs.whatsapp_enabled}
@@ -1606,6 +1606,9 @@ export default function App() {
                         }
                       />
                     </label>
+                    {user.whatsapp_setup.mode === "trial" && (
+                      <p className="footnote">Twilio trial is test-only. Automatic WhatsApp reports and alerts are paused; Telegram scheduling is unaffected.</p>
+                    )}
                   </div>
                   <label>
                     WhatsApp number
@@ -1637,8 +1640,9 @@ export default function App() {
                   )}
                   <p className="footnote">
                     Only enter a WhatsApp number that you own or have permission
-                    to use. Enabling WhatsApp opts you into reports at this
-                    number.{" "}
+                    to use. {user.whatsapp_setup.mode === "trial"
+                      ? "Enabling WhatsApp allows manual tests at this number."
+                      : "Enabling WhatsApp opts you into reports at this number."}{" "}
                     {user.demo
                       ? "In demo mode all deliveries are simulated."
                       : "WhatsApp may include private email summaries. Telegram sends only generic alerts; details stay in LifeGuard."}
@@ -1682,7 +1686,9 @@ export default function App() {
                               ? "Structured AI analysis"
                               : name === "telegram"
                                 ? "Free private-chat alerts"
-                                : "Proactive daily updates"}
+                                : user.whatsapp_setup.mode === "trial"
+                                  ? "Preset template tests only"
+                                  : "Proactive daily updates"}
                         </small>
                       </div>
                       <Badge tone={status === "missing" ? "amber" : "green"}>
@@ -1857,6 +1863,12 @@ export default function App() {
                     {user.whatsapp_setup.mode === "demo" ? (
                       <p className="footnote">
                         Test messages are simulated and never contact Twilio.
+                      </p>
+                    ) : user.whatsapp_setup.mode === "trial" ? (
+                      <p className="footnote">
+                        Twilio Try out WhatsApp uses a preset template and a verified,
+                        joined recipient. Send a manual test to check delivery.
+                        Daily reports and alerts are not sent in trial mode.
                       </p>
                     ) : user.whatsapp_setup.mode === "sandbox" ? (
                       <p className="footnote">
