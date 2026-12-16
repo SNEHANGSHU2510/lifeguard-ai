@@ -415,12 +415,17 @@ def test_notification(
         )
         if recent:
             raise HTTPException(429, "Wait one minute before sending another test")
+        test_body = (
+            "Twilio trial connection test (preset template; actual text is provided by Twilio)."
+            if channel == "whatsapp" and setup_status()["mode"] == "trial"
+            else "LifeGuard AI test message. Your WhatsApp notification connection is being checked."
+        )
         notice = enqueue(
             db,
             user,
             "test:" + now().isoformat(),
             "test",
-            "LifeGuard AI test message. Your WhatsApp notification connection is being checked.",
+            test_body,
             channel,
         )
         db.commit()
