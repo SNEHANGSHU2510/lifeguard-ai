@@ -95,7 +95,9 @@ export default function App() {
     [prefs, setPrefs] = useState<Preferences | null>(null),
     [draft, setDraft] = useState(""),
     [approval, setApproval] = useState<Item | null>(null);
-  const [dark, setDark] = useState(localStorage.getItem("lg-theme") === "dark"),
+  const [dark, setDark] = useState(
+      () => document.documentElement.dataset.theme === "dark",
+    ),
     [mobile, setMobile] = useState(false),
     [demo, setDemo] = useState(false),
     [feedback, setFeedback] = useState(50);
@@ -221,8 +223,31 @@ export default function App() {
   }, [user?.id]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("lg-theme", dark ? "dark" : "light");
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#101113" : "#f5f5f7");
   }, [dark]);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const followSystem = () => {
+      try {
+        if (!localStorage.getItem("lg-theme")) setDark(media.matches);
+      } catch {
+        setDark(media.matches);
+      }
+    };
+    media.addEventListener("change", followSystem);
+    return () => media.removeEventListener("change", followSystem);
+  }, []);
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    try {
+      localStorage.setItem("lg-theme", next ? "dark" : "light");
+    } catch {
+      /* Theme still works when storage is unavailable. */
+    }
+  }
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => setMessage(""), 5000);
@@ -315,6 +340,15 @@ export default function App() {
   if (missingConfig.length)
     return (
       <div className="login">
+        <button
+          className="icon-button login-theme"
+          aria-label="Toggle dark mode"
+          aria-pressed={dark}
+          title={dark ? "Switch to day mode" : "Switch to night mode"}
+          onClick={toggleTheme}
+        >
+          {dark ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <div className="login-card">
           <div className="brand-symbol">
             <ShieldCheck size={30} />
@@ -349,6 +383,15 @@ export default function App() {
   if (!user || !data)
     return (
       <div className="login">
+        <button
+          className="icon-button login-theme"
+          aria-label="Toggle dark mode"
+          aria-pressed={dark}
+          title={dark ? "Switch to day mode" : "Switch to night mode"}
+          onClick={toggleTheme}
+        >
+          {dark ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <div className="login-card">
           <div className="brand-symbol">
             <ShieldCheck size={30} />
@@ -662,7 +705,9 @@ export default function App() {
             <button
               className="icon-button"
               aria-label="Toggle dark mode"
-              onClick={() => setDark(!dark)}
+              aria-pressed={dark}
+              title={dark ? "Switch to day mode" : "Switch to night mode"}
+              onClick={toggleTheme}
             >
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
@@ -677,7 +722,7 @@ export default function App() {
             <span className="tiny-avatar">{user.name[0]}</span>
           </div>
         </header>
-        <div className="content">
+        <div className="content" key={page}>
           <div className="page-heading">
             <div>
               <div className="eyebrow">

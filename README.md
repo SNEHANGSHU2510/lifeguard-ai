@@ -387,3 +387,6 @@ With the Windows helper script, logs are in `.runtime/backend-error.log` and `.r
 - [Google GenAI structured output](https://aistudio.google.com/docs/structured-output)
 - [Gemini model availability](https://aistudio.google.com/docs/models) and [deprecations](https://aistudio.google.com/docs/deprecations)
 - [Twilio WhatsApp notification templates](https://www.twilio.com/docs/whatsapp/tutorial/send-whatsapp-notification-messages-templates)
+
+### Appearance
+Use the moon/sun button in the top bar or sign-in screen to switch day/night mode. Your choice is remembered on this browser; before choosing, LifeGuard follows your device's appearance. The interface uses neutral surfaces, translucent navigation and subtle transitions inspired by [Apple's website](https://www.apple.com/). Reduced-motion preferences disable interface animation. The responsive layout supports mobile navigation through the menu button.

@@ -73,3 +73,8 @@ The final backend and frontend were restarted with the tested code and left runn
 - Callback failed during ID-token validation: the local clock was three seconds behind the token issue time. Added a bounded 30-second clock-skew allowance to Google's verifier; signature, audience, issuer and expiry validation remain enabled.
 - Invalid identity tokens now produce a sanitized, actionable 400 response rather than an unhandled internal error.
 - All 24 backend tests pass, including callback session creation and rejection of invalid tokens. Browser sign-in must be restarted with a fresh OAuth state/code to verify the live fix. Gmail ingestion and Calendar/WhatsApp operations remain unverified.
+
+### Visual refinement (17 December 2026)
+- Refined the shared app surfaces using Apple's website as a visual reference: neutral canvas, stronger typography, generous spacing, pill controls, translucent navigation and restrained page/modal transitions. Existing integration behavior is preserved.
+- Night mode now follows system preference until manually selected; explicit choice persists across reloads. Theme initializes before React to avoid a light-theme flash. Theme controls are available at sign-in and in the workspace. Reduced-motion preferences disable transitions; reduced-transparency preferences use opaque navigation.
+- Verification: production TypeScript/Vite build passed. Mocked Playwright regression verified desktop light/dark, system preference, persisted selection, mobile drawer/no horizontal overflow at 390px, and sync progress with unsaved preferences preserved. Desktop and mobile screenshots were visually reviewed. No new live-provider verification is claimed for this styling change.

@@ -94,6 +94,36 @@ test("sync stays responsive, shows progress, and renders saved email without a r
     });
   });
   await page.goto("/");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({
+    path: "test-results/refined-desktop-light.png",
+    fullPage: true,
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  await page.screenshot({
+    path: "test-results/refined-desktop-dark.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await expect(page.locator(".sidebar")).toHaveClass(/open/);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.screenshot({
+    path: "test-results/refined-mobile-dark.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(
     page.getByText("Your first inbox sync has not completed.", {
       exact: false,
