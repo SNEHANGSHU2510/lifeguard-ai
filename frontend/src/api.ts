@@ -98,6 +98,7 @@ export type CalendarData = {
   events: {
     id: string;
     summary: string;
+    status?: string;
     start: { dateTime?: string; date?: string };
     end: { dateTime?: string; date?: string };
   }[];
