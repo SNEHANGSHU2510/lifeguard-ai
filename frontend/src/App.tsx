@@ -44,6 +44,7 @@ import { digestHours } from "./whatsappDigest";
 const ActivityChart = lazy(() => import("./ActivityChart"));
 import {
   api,
+  ApiError,
   type CalendarData,
   type Dashboard,
   type Email,
@@ -110,6 +111,12 @@ export default function App() {
     setTelegramLink(null);
   }, [user?.id]);
   const [missingConfig, setMissingConfig] = useState<string[]>([]);
+  const [startupIssue, setStartupIssue] = useState<{
+    title: string;
+    detail: string;
+    migration?: boolean;
+    signIn?: boolean;
+  } | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncStarting, setSyncStarting] = useState(false);
   const syncActive =
@@ -140,17 +147,79 @@ export default function App() {
     setData(d);
   }
   useEffect(() => {
-    api<{ demo: boolean; missing?: string[] }>("/health")
-      .then((h) => {
-        setDemo(h.demo);
-        setMissingConfig(h.missing || []);
-      })
-      .catch(() =>
-        setError("Backend is unavailable. Start the API on port 8000."),
-      );
-    refresh()
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    let active = true;
+    const returnedFromGoogle = window.location.hash === "#signed-in";
+    async function openWorkspace() {
+      try {
+        const health = await api<{
+          demo: boolean;
+          status?: string;
+          missing?: string[];
+          detail?: string;
+        }>("/health");
+        if (!active) return;
+        setDemo(health.demo);
+        setMissingConfig(health.missing || []);
+        if (health.missing?.length) return;
+        if (health.status && health.status !== "ok") {
+          setStartupIssue({
+            title:
+              health.status === "database_migration_required"
+                ? "Database update required"
+                : "LifeGuard setup needs attention",
+            detail:
+              health.detail ||
+              "Check your backend configuration, then restart LifeGuard.",
+            migration: health.status === "database_migration_required",
+          });
+          return;
+        }
+        let account: User;
+        try {
+          account = await api<User>("/me");
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            if (active && returnedFromGoogle) {
+              setStartupIssue({
+                title: "Your Google sign-in session could not be opened",
+                detail:
+                  "Use the same hostname for your frontend and OAuth callback. For local development, open http://localhost:5173, allow cookies, and check FRONTEND_URL, PUBLIC_API_URL and COOKIE_SECURE in your local .env file.",
+                signIn: true,
+              });
+            }
+            return;
+          }
+          throw e;
+        }
+        const dashboard = await api<Dashboard>("/dashboard");
+        if (!active) return;
+        setUser(account);
+        setPrefs(account.preferences);
+        setData(dashboard);
+        if (returnedFromGoogle) {
+          window.history.replaceState(
+            null,
+            "",
+            window.location.pathname + window.location.search,
+          );
+        }
+      } catch (e) {
+        if (!active) return;
+        setStartupIssue({
+          title: "Unable to load your workspace",
+          detail:
+            e instanceof ApiError
+              ? e.message
+              : "The backend did not return a valid response. Check that it is running and inspect the backend error log.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void openWorkspace();
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     if (!user?.id) return;
@@ -395,6 +464,57 @@ export default function App() {
           <button className="primary" onClick={() => window.location.reload()}>
             Check setup again
           </button>
+        </div>
+      </div>
+    );
+
+  if (startupIssue)
+    return (
+      <div className="login">
+        <div className="login-card" role="alert">
+          <div className="brand-symbol">
+            <img
+              className="lifeguard-mark"
+              src="/brand/lifeguard-3d.png"
+              alt=""
+              width="64"
+              height="64"
+            />
+          </div>
+          <h1>{startupIssue.title}</h1>
+          <p>{startupIssue.detail}</p>
+          {startupIssue.migration && (
+            <>
+              <p className="muted">
+                After backing up your database, run from the project folder in
+                PowerShell:
+              </p>
+              <p>
+                <code>cd backend</code>
+              </p>
+              <p>
+                <code>
+                  {String.raw` .\.venv\Scripts\python.exe -m alembic upgrade head`.trim()}
+                </code>
+              </p>
+              <p>Restart the backend after the migration completes.</p>
+            </>
+          )}
+          <button className="primary" onClick={() => window.location.reload()}>
+            Retry opening LifeGuard
+          </button>
+          {startupIssue.signIn && (
+            <button
+              className="primary"
+              onClick={() => window.location.assign("/api/auth/google")}
+            >
+              Sign in again
+            </button>
+          )}
+          <p className="footnote">
+            Your existing data is not reset. If this continues, check the
+            backend logs without sharing credentials.
+          </p>
         </div>
       </div>
     );
