@@ -103,6 +103,10 @@ export default function App() {
     [demo, setDemo] = useState(false),
     [feedback, setFeedback] = useState(50);
   const upload = useRef<HTMLInputElement>(null);
+  const [telegramLink, setTelegramLink] = useState<string | null>(null);
+  useEffect(() => {
+    setTelegramLink(null);
+  }, [user?.id]);
   const [missingConfig, setMissingConfig] = useState<string[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [syncStarting, setSyncStarting] = useState(false);
@@ -1356,7 +1360,7 @@ export default function App() {
                       )
                     }
                   >
-                    <RefreshCw size={15} /> Check delivery
+                    <RefreshCw size={15} /> Check WhatsApp delivery
                   </button>
                 )}
                 {user.demo && (
@@ -1366,7 +1370,7 @@ export default function App() {
                     onClick={() =>
                       act(
                         () => api("/notifications/preview", "POST"),
-                        "Notification simulation checked. Enable WhatsApp in settings to create reports.",
+                        "Notification simulation checked. Enable Telegram or WhatsApp in Settings to create reports.",
                       )
                     }
                   >
@@ -1384,9 +1388,14 @@ export default function App() {
                       <div>
                         <strong>
                           {n.kind === "test"
-                            ? "WhatsApp connection test"
+                            ? `${n.channel === "telegram" ? "Telegram" : "WhatsApp"} connection test`
                             : `${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)} report`}
                         </strong>
+                        {n.kind !== "test" && (
+                          <Badge>
+                            {n.channel === "telegram" ? "Telegram" : "WhatsApp"}
+                          </Badge>
+                        )}
                         <Badge
                           tone={
                             [
@@ -1402,7 +1411,9 @@ export default function App() {
                                 : "amber"
                           }
                         >
-                          {n.status.replaceAll("_", " ")}
+                          {n.channel === "telegram" && n.status === "accepted"
+                            ? "API accepted"
+                            : n.status.replaceAll("_", " ")}
                         </Badge>
                       </div>
                       <p>{n.body}</p>
@@ -1413,27 +1424,32 @@ export default function App() {
                       </small>
                       {n.error_hint && (
                         <p className="footnote">
-                          {n.error_code && `Twilio ${n.error_code}: `}
+                          {n.error_code &&
+                            `${n.channel === "telegram" ? "Telegram" : "Twilio"} ${n.error_code}: `}
                           {n.error_hint}
                         </p>
                       )}
                       {n.status === "configuration_required" &&
                         !n.error_hint && (
                           <p className="footnote">
-                            Set up Twilio in the backend environment, then send
-                            a new test.
+                            Set up{" "}
+                            {n.channel === "telegram" ? "Telegram" : "Twilio"}{" "}
+                            in the backend environment, then send a new test.
                           </p>
                         )}
                       {(n.status === "delivery_unknown" ||
                         n.status === "sending") && (
                         <p className="footnote">
-                          Check Twilio Messaging Logs before retrying to avoid
-                          duplicate messages.
+                          {n.channel === "telegram"
+                            ? "Check your Telegram chat before retrying to avoid duplicate messages."
+                            : "Check Twilio Messaging Logs before retrying to avoid duplicate messages."}
                         </p>
                       )}
                       {["accepted", "queued", "sent"].includes(n.status) && (
                         <p className="footnote">
-                          Waiting for provider delivery confirmation.
+                          {n.channel === "telegram"
+                            ? "Telegram accepted the API request; device delivery and read receipts are unavailable."
+                            : "Waiting for provider delivery confirmation."}
                         </p>
                       )}
                     </div>
@@ -1441,8 +1457,8 @@ export default function App() {
                 ))
               ) : (
                 <Empty>
-                  Your notification history will appear here. Enable WhatsApp in
-                  settings to receive reports.
+                  Your notification history will appear here. Enable Telegram,
+                  WhatsApp, or both in Settings.
                 </Empty>
               )}
             </section>
@@ -1550,6 +1566,47 @@ export default function App() {
                       }
                     />
                   </label>
+                  <div className="notification-channel-options">
+                    <h3>Notification channels</h3>
+                    <p className="footnote">
+                      Choose either channel or enable both. Daily reports,
+                      critical alerts and reminders use your saved preferences.
+                    </p>
+                    <label className="toggle-row">
+                      <span>Enable Telegram notifications</span>
+                      <input
+                        type="checkbox"
+                        checked={prefs.telegram_enabled}
+                        disabled={
+                          !user.telegram_setup.linked && !prefs.telegram_enabled
+                        }
+                        onChange={(e) =>
+                          setPrefs({
+                            ...prefs,
+                            telegram_enabled: e.target.checked,
+                          })
+                        }
+                      />
+                    </label>
+                    {!user.telegram_setup.linked && (
+                      <p className="footnote">
+                        Connect your private Telegram chat in the panel below.
+                      </p>
+                    )}
+                    <label className="toggle-row">
+                      <span>Enable WhatsApp notifications</span>
+                      <input
+                        type="checkbox"
+                        checked={prefs.whatsapp_enabled}
+                        onChange={(e) =>
+                          setPrefs({
+                            ...prefs,
+                            whatsapp_enabled: e.target.checked,
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
                   <label>
                     WhatsApp number
                     <input
@@ -1560,37 +1617,31 @@ export default function App() {
                       }
                     />
                   </label>
-                  {(
-                    [
-                      "whatsapp_enabled",
-                      "critical_alerts",
-                      "deadline_reminders",
-                    ] as const
-                  ).map((key) => (
-                    <label className="toggle-row" key={key}>
-                      <span>
-                        {key === "whatsapp_enabled"
-                          ? "Enable WhatsApp notifications"
-                          : key === "critical_alerts"
+                  {(["critical_alerts", "deadline_reminders"] as const).map(
+                    (key) => (
+                      <label className="toggle-row" key={key}>
+                        <span>
+                          {key === "critical_alerts"
                             ? "Critical email alerts"
                             : "Deadline and overdue reminders"}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={prefs[key]}
-                        onChange={(e) =>
-                          setPrefs({ ...prefs, [key]: e.target.checked })
-                        }
-                      />
-                    </label>
-                  ))}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={prefs[key]}
+                          onChange={(e) =>
+                            setPrefs({ ...prefs, [key]: e.target.checked })
+                          }
+                        />
+                      </label>
+                    ),
+                  )}
                   <p className="footnote">
                     Only enter a WhatsApp number that you own or have permission
                     to use. Enabling WhatsApp opts you into reports at this
                     number.{" "}
                     {user.demo
                       ? "In demo mode all deliveries are simulated."
-                      : "Notifications may include private email summaries."}
+                      : "WhatsApp may include private email summaries. Telegram sends only generic alerts; details stay in LifeGuard."}
                   </p>
                   <button className="primary" disabled={busy}>
                     Save preferences <Check size={15} />
@@ -1610,7 +1661,9 @@ export default function App() {
                           ? "G"
                           : name === "gemini"
                             ? "✧"
-                            : "W"}
+                            : name === "telegram"
+                              ? "T"
+                              : "W"}
                       </span>
                       <div>
                         <strong>
@@ -1618,14 +1671,18 @@ export default function App() {
                             ? "Google Gmail & Calendar"
                             : name === "gemini"
                               ? "Google Gemini"
-                              : "Twilio WhatsApp"}
+                              : name === "telegram"
+                                ? "Telegram Bot API"
+                                : "Twilio WhatsApp"}
                         </strong>
                         <small>
                           {name === "google"
                             ? "Email intelligence & scheduling"
                             : name === "gemini"
                               ? "Structured AI analysis"
-                              : "Proactive daily updates"}
+                              : name === "telegram"
+                                ? "Free private-chat alerts"
+                                : "Proactive daily updates"}
                         </small>
                       </div>
                       <Badge tone={status === "missing" ? "amber" : "green"}>
@@ -1643,6 +1700,149 @@ export default function App() {
                       Reconnect Google <ArrowRight size={14} />
                     </a>
                   )}
+                </section>
+                <section className="panel mt">
+                  <div className="section-heading">
+                    <h2>Telegram connection</h2>
+                    <Badge
+                      tone={user.telegram_setup.linked ? "green" : "amber"}
+                    >
+                      {user.telegram_setup.linked
+                        ? "Connected"
+                        : user.telegram_setup.configured
+                          ? "Not connected"
+                          : "Setup required"}
+                    </Badge>
+                  </div>
+                  <div className="settings-form">
+                    <p className="footnote">
+                      Free messaging within Telegram's standard limits. Only
+                      generic alerts are sent to your private bot chat.
+                    </p>
+                    {!user.telegram_setup.configured && (
+                      <>
+                        <p className="footnote">
+                          Create a bot with BotFather. Set{" "}
+                          <code>TELEGRAM_BOT_TOKEN</code> in the backend .env
+                          and restart.
+                        </p>
+                        <a
+                          className="wide-link"
+                          href="https://t.me/BotFather"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open BotFather <ArrowRight size={14} />
+                        </a>
+                      </>
+                    )}
+                    {!user.telegram_setup.linked &&
+                      user.telegram_setup.configured && (
+                        <>
+                          <button
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              void act(async () => {
+                                const result = await api<{
+                                  linked: boolean;
+                                  url: string | null;
+                                }>("/telegram/link/start", "POST");
+                                setTelegramLink(result.url);
+                              }, "Telegram connection prepared. Follow the steps below.")
+                            }
+                          >
+                            {user.demo
+                              ? "Simulate Telegram connection"
+                              : telegramLink
+                                ? "Generate new connection link"
+                                : "Connect Telegram"}
+                          </button>
+                          {telegramLink && (
+                            <>
+                              <p className="footnote">
+                                Open the one-time private link, press Start in
+                                Telegram, then return and check the connection.
+                                Expires in 10 minutes; do not share it.
+                              </p>
+                              <a
+                                className="wide-link"
+                                href={telegramLink}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Open private Telegram bot{" "}
+                                <ArrowRight size={14} />
+                              </a>
+                            </>
+                          )}
+                          {(telegramLink || user.telegram_setup.pending) && (
+                            <button
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() =>
+                                void act(async () => {
+                                  const result = await api<{ linked: boolean }>(
+                                    "/telegram/link/check",
+                                    "POST",
+                                  );
+                                  if (!result.linked)
+                                    throw new Error(
+                                      "Not connected yet. Press Start in Telegram and try again in a moment; generate a new link if expired.",
+                                    );
+                                  setTelegramLink(null);
+                                }, "Telegram connected. Enable Telegram notifications and save preferences.")
+                              }
+                            >
+                              Check connection
+                            </button>
+                          )}
+                        </>
+                      )}
+                    {user.telegram_setup.linked && (
+                      <>
+                        <p className="footnote">
+                          {user.demo
+                            ? "This chat is simulated. No Telegram messages are sent."
+                            : "Your private Telegram chat is linked. Enable Telegram above and save preferences to receive alerts."}
+                        </p>
+                        <button
+                          className="secondary"
+                          disabled={
+                            busy ||
+                            !user.preferences.telegram_enabled ||
+                            !prefs.telegram_enabled
+                          }
+                          onClick={() =>
+                            void act(
+                              () =>
+                                api(
+                                  "/notifications/test?channel=telegram",
+                                  "POST",
+                                ),
+                              "Telegram test recorded. Check Notifications for its status.",
+                            )
+                          }
+                        >
+                          {user.demo
+                            ? "Simulate Telegram test"
+                            : "Send test Telegram"}
+                        </button>
+                        <button
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(async () => {
+                              await api("/telegram/unlink", "POST");
+                              setTelegramLink(null);
+                            }, "Telegram disconnected. WhatsApp preferences are unchanged.")
+                          }
+                        >
+                          Disconnect Telegram
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </section>
                 <section className="panel mt">
                   <div className="section-heading">

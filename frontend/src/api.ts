@@ -1,6 +1,7 @@
 export type Preferences = {
   timezone: string;
   daily_hour: number;
+  telegram_enabled: boolean;
   whatsapp_enabled: boolean;
   whatsapp_number: string;
   critical_alerts: boolean;
@@ -28,6 +29,13 @@ export type User = {
   synced_at: string | null;
   sync_error: string | null;
   integrations: Record<string, string>;
+  telegram_setup: {
+    configured: boolean;
+    linked: boolean;
+    pending: boolean;
+    missing: string[];
+    mode: "demo" | "live";
+  };
   whatsapp_setup: {
     mode: "demo" | "sandbox" | "production";
     configured: boolean;
@@ -67,6 +75,7 @@ export type Item = {
 };
 export type Notice = {
   id: string;
+  channel: "telegram" | "whatsapp";
   kind: string;
   body: string;
   status: string;

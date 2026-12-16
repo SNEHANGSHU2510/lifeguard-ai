@@ -68,6 +68,11 @@ test("demo inbox, task persistence, feedback, document extraction and settings",
   await page.getByRole("button", { name: "Approve & add event" }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.getByRole("button", { name: "Settings & integrations" }).click();
+  await page
+    .getByRole("button", { name: "Simulate Telegram connection" })
+    .click();
+  await expect(page.getByLabel("Enable Telegram notifications")).toBeEnabled();
+  await page.getByLabel("Enable Telegram notifications").check();
   await page.getByLabel("WhatsApp number").fill("+919876543210");
   await page.getByLabel("Daily report hour").fill("0");
   await page.getByLabel("Enable WhatsApp notifications").check();
@@ -75,11 +80,18 @@ test("demo inbox, task persistence, feedback, document extraction and settings",
   await expect(page.getByRole("status")).toContainText("Preferences saved");
   await page.getByRole("button", { name: "Simulate test message" }).click();
   await expect(page.getByRole("status")).toContainText("Test recorded");
+  await page.getByRole("button", { name: "Simulate Telegram test" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Telegram test recorded",
+  );
   await page
     .getByRole("button", { name: "Notifications", exact: true })
     .click();
   await expect(
     page.getByText("WhatsApp connection test", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Telegram connection test", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Run demo schedule" }).click();
   await expect(

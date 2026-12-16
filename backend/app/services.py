@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from sqlalchemy import or_, select
 
+from . import telegram
 from .config import settings
 from .db import Email, Item, Notification, SessionLocal, User, now
 from .intelligence import adjusted_score, analyze, persist_analysis
@@ -92,16 +93,33 @@ def safe_sync_error(exc, stage):
     return "Gmail retrieval failed or timed out. Retry sync; your last completed checkpoint is preserved."
 
 
-def enqueue(db, user, key, kind, body):
+def enqueue(db, user, key, kind, body, channel="whatsapp"):
+    if channel == "telegram":
+        key = "telegram:" + key
+        body = telegram.notification_text(kind)
     old = db.scalar(
         select(Notification).where(Notification.user_id == user.id, Notification.dedupe_key == key)
     )
     if old:
         return old
-    notification = Notification(user_id=user.id, dedupe_key=key, kind=kind, body=body)
+    notification = Notification(user_id=user.id, dedupe_key=key, kind=kind, body=body, channel=channel)
     db.add(notification)
     db.flush()
     return notification
+
+
+def enabled_channels(db, user, prefs):
+    channels = []
+    if prefs.whatsapp_enabled and prefs.whatsapp_number:
+        channels.append("whatsapp")
+    if prefs.telegram_enabled and telegram.linked_chat(db, user.id):
+        channels.append("telegram")
+    return channels
+
+
+def enqueue_channels(db, user, prefs, key, kind, body):
+    for channel in enabled_channels(db, user, prefs):
+        enqueue(db, user, key, kind, body, channel)
 
 
 def ingest(db, user, message):
@@ -132,10 +150,11 @@ def ingest(db, user, message):
     with dispatch_lock:
         db.refresh(user)
         prefs = Preferences.model_validate(user.preferences)
-        if score >= 85 and prefs.whatsapp_enabled and prefs.critical_alerts:
-            enqueue(
+        if score >= 85 and prefs.critical_alerts:
+            enqueue_channels(
                 db,
                 user,
+                prefs,
                 "critical:" + email.id,
                 "critical",
                 "Critical email: " + email.subject + "\n" + result.summary,
@@ -246,7 +265,7 @@ def schedule_notifications(db, user):
 
 def _schedule_notifications(db, user):
     prefs = Preferences.model_validate(user.preferences)
-    if not prefs.whatsapp_enabled:
+    if not enabled_channels(db, user, prefs):
         return
     local = now().astimezone(ZoneInfo(prefs.timezone))
     items = db.scalars(select(Item).where(Item.user_id == user.id)).all()
@@ -256,7 +275,7 @@ def _schedule_notifications(db, user):
             "\n".join(f"{n + 1}. {p['title']}: {p['reason']}" for n, p in enumerate(plan))
             or "No pending responsibilities. Enjoy your day."
         )
-        enqueue(db, user, "daily:" + local.date().isoformat(), "daily", body)
+        enqueue_channels(db, user, prefs, "daily:" + local.date().isoformat(), "daily", body)
     if prefs.deadline_reminders:
         for item in items:
             if item.status == "completed" or not item.deadline:
@@ -265,9 +284,10 @@ def _schedule_notifications(db, user):
             if hours <= 24:
                 kind = "overdue" if hours < 0 else "deadline"
                 key = f"{kind}:{item.id}:{local.date()}:{utc(item.deadline).isoformat()}"
-                enqueue(
+                enqueue_channels(
                     db,
                     user,
+                    prefs,
                     key,
                     kind,
                     f"{kind.title()}: {item.title}\nDue {utc(item.deadline).astimezone(ZoneInfo(prefs.timezone)).isoformat()}",
@@ -289,7 +309,9 @@ def dispatch(db, *, user_id=None, notification_id=None):
                 continue
             db.refresh(user)
             prefs = Preferences.model_validate(user.preferences)
-            if not prefs.whatsapp_enabled or not prefs.whatsapp_number:
+            if message.channel not in enabled_channels(db, user, prefs):
+                message.status = "canceled"
+                db.commit()
                 continue
             if (message.kind == "critical" and not prefs.critical_alerts) or (
                 message.kind in {"deadline", "overdue"} and not prefs.deadline_reminders
@@ -304,8 +326,26 @@ def dispatch(db, *, user_id=None, notification_id=None):
                 message.status = "simulated"
             else:
                 try:
-                    message.provider_id = whatsapp(prefs.whatsapp_number, message.body, message.kind)
+                    if message.channel == "telegram":
+                        message.provider_id = telegram.send_message(
+                            telegram.linked_chat(db, user.id), message.kind
+                        )
+                    else:
+                        message.provider_id = whatsapp(prefs.whatsapp_number, message.body, message.kind)
                     message.status = "accepted"
+                except telegram.TelegramError as exc:
+                    code = exc.code
+                    message.error_code = str(code) if code else None
+                    # Honor a long Retry-After without an early retry. Only clear
+                    # rate-limit rejections are safe to retry on the next tick.
+                    if code == 429 and (exc.retry_after or 0) <= 60 and message.attempts < 4:
+                        message.status = "pending"
+                    elif code == 401:
+                        message.status = "configuration_required"
+                    elif code and 400 <= code < 500 and code != 408:
+                        message.status = "failed"
+                    else:
+                        message.status = "delivery_unknown"
                 except httpx.HTTPStatusError as exc:
                     message.error_code = response_error_code(exc.response)
                     status = exc.response.status_code
@@ -332,6 +372,7 @@ def reconcile_delivery(db, *, user_id=None):
     with reconcile_lock:
         checked = now()
         query = select(Notification).where(
+            Notification.channel == "whatsapp",
             Notification.provider_id.is_not(None),
             Notification.status.in_(["accepted", "queued", "sending", "sent", "delivered"]),
             Notification.created_at >= checked - timedelta(days=7),

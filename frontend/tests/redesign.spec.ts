@@ -9,6 +9,7 @@ test("redesigned pages render real-shaped data and keep task and calendar contro
   const preferences = {
     timezone: "Asia/Kolkata",
     daily_hour: 8,
+    telegram_enabled: false,
     whatsapp_enabled: false,
     whatsapp_number: "",
     critical_alerts: true,
@@ -95,6 +96,13 @@ test("redesigned pages render real-shaped data and keep task and calendar contro
         preferences,
         synced_at: "2026-12-17T10:00:00Z",
         sync_error: null,
+        telegram_setup: {
+          configured: false,
+          linked: false,
+          pending: false,
+          missing: ["TELEGRAM_BOT_TOKEN"],
+          mode: "live",
+        },
         whatsapp_setup: {
           mode: "production",
           configured: false,
@@ -104,6 +112,7 @@ test("redesigned pages render real-shaped data and keep task and calendar contro
         integrations: {
           google: "connected",
           gemini: "configured",
+          telegram: "missing",
           whatsapp: "missing",
         },
       };
@@ -117,6 +126,7 @@ test("redesigned pages render real-shaped data and keep task and calendar contro
           {
             id: "n1",
             kind: "daily",
+            channel: "whatsapp",
             body: "Three responsibilities need review.",
             status: "failed",
             created_at: "2026-12-17T10:00:00Z",
