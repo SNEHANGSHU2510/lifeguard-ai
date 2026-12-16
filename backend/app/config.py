@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
     telegram_bot_token: str = ""
+    twilio_trial_mode: bool = False
+    twilio_trial_template_sid: str = ""
     twilio_sandbox_mode: bool = False
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
@@ -33,6 +35,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_live(self):
         ZoneInfo(self.timezone)
+        if self.twilio_trial_mode and self.twilio_sandbox_mode:
+            raise ValueError("Choose either TWILIO_TRIAL_MODE or TWILIO_SANDBOX_MODE, not both")
         return self
 
     def live_setup_errors(self):

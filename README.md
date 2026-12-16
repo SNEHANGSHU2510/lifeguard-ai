@@ -206,12 +206,19 @@ Daily plans use Gemini when generated via **Refresh plan** or the scheduled dail
 
 ### 5. Twilio WhatsApp (optional)
 
-#### Quick start: sandbox (testing only)
+#### New Twilio trial (testing only)
 
-1. Sign in at [Twilio Console](https://console.twilio.com/). Activate the WhatsApp Sandbox in the legacy console (Messaging → Try it out → Send a WhatsApp message). Follow the displayed joining instructions from your own WhatsApp phone. If your new trial account only offers Try out WhatsApp, check whether it supports a sandbox/free-form messages; account and country restrictions can apply.
+If your console shows **Try out WhatsApp**, use the [new trial setup steps](docs/notification-setup.md#3-whatsapp-twilio). Set `TWILIO_TRIAL_MODE=true`, `TWILIO_SANDBOX_MODE=false`, `TWILIO_TRIAL_TEMPLATE_SID` to the preset Content SID from the API tab, and set your actual credentials and sender. Save your verified, joined phone number and enable WhatsApp test messages in Settings, then click **Send test WhatsApp**.
+
+Twilio's trial API accepts only a preset template, not custom notification text. LifeGuard therefore pauses automatic WhatsApp sends during trial mode (Telegram remains independent). The trial test displays Twilio's actual preset on the phone, not the LifeGuard-generated body. See the [official trial documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp). Do not rely on it for scheduled reminders.
+
+#### Quick start: legacy sandbox (testing only)
+
+1. Sign in at [Twilio Console](https://console.twilio.com/). Activate the WhatsApp Sandbox in the legacy console (Messaging → Try it out → Send a WhatsApp message). Follow the displayed joining instructions from your own WhatsApp phone. If your account only offers the new Try out WhatsApp, follow the trial steps above instead.
 2. Copy the Account SID and Auth Token from your console into the repository-root **local** `.env`. Never put these in GitHub, frontend variables or chat. For the legacy shared sandbox sender, use:
 
    ```dotenv
+   TWILIO_TRIAL_MODE=false
    TWILIO_SANDBOX_MODE=true
    TWILIO_ACCOUNT_SID=AC...your-account-sid...
    TWILIO_AUTH_TOKEN=...your-auth-token...
@@ -230,7 +237,7 @@ See the [official sandbox instructions](https://www.twilio.com/docs/whatsapp/san
 
 #### Production sender and approved templates
 
-1. Register a WhatsApp Business sender in Twilio, obtaining consent from each intended recipient. Set `TWILIO_SANDBOX_MODE=false` and `TWILIO_WHATSAPP_FROM=whatsapp:+...` to that sender.
+1. Register a WhatsApp Business sender in Twilio, obtaining consent from each intended recipient. Set `TWILIO_TRIAL_MODE=false`, `TWILIO_SANDBOX_MODE=false` and `TWILIO_WHATSAPP_FROM=whatsapp:+...` to that sender.
 2. In Twilio's Content Template Builder, obtain approved templates for the daily report and alerts (including the test message). Each must accept one `{{1}}` text variable for the message. For example, propose `LifeGuard AI daily action plan: {{1}}. Open LifeGuard AI for details.` and `LifeGuard AI notification: {{1}}. Open LifeGuard AI for details.` These examples are not approved templates; Twilio/WhatsApp must approve the actual content. LifeGuard collapses line breaks and caps the variable at 900 characters (including an ellipsis if shortened); keep the static text short and verify the permitted variable length and message category. Fill in both `HX...` Content SIDs in `.env`. Outside the service window, proactive WhatsApp messages require approved templates.
 3. Restart the backend, save the recipient preferences, send an explicit test and verify actual receipt before relying on daily reports. Review message costs, account limits and data handling rules before enabling production delivery. The provider status in the app means configuration is syntactically complete, not that the account, sender or templates have been verified.
 
@@ -262,6 +269,8 @@ Copy the complete template from [`.env.example`](.env.example). Fill in the requ
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth credentials | Required in live mode |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI access and model | Key required in live mode |
 | `TELEGRAM_BOT_TOKEN` | Optional dedicated bot token from BotFather | Required only for live Telegram alerts |
+| `TWILIO_TRIAL_MODE` | New Twilio trial, manual tests only | `false`; set `true` for trial testing |
+| `TWILIO_TRIAL_TEMPLATE_SID` | Twilio preset template | Required in trial mode |
 | `TWILIO_SANDBOX_MODE` | Use the legacy WhatsApp Sandbox free-form test mode | `false`; set `true` for sandbox testing |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | WhatsApp service credentials | Required only for live WhatsApp notifications |
 | `TWILIO_WHATSAPP_FROM` | Registered or sandbox WhatsApp sender | Format: `whatsapp:+...` |

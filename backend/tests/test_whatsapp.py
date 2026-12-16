@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app import services, whatsapp
-from app.config import settings
+from app.config import Settings, settings
 from app.db import Notification, User
 
 ACCOUNT = "AC" + "a" * 32
@@ -25,6 +25,7 @@ def configure(monkeypatch, **updates):
             "twilio_auth_token": "test-token",
             "twilio_whatsapp_from": "whatsapp:+14155238886",
             "twilio_sandbox_mode": True,
+            "twilio_trial_mode": False,
             **updates,
         }
     )
@@ -208,3 +209,78 @@ def test_lookup_validates_account_and_message(monkeypatch):
 
     mock_http(monkeypatch, handler)
     assert whatsapp.message_status(MESSAGE) == ("delivered", None)
+
+
+def test_trial_setup_validation(client, monkeypatch):
+    configure(monkeypatch, twilio_trial_mode=True, twilio_sandbox_mode=False)
+    assert whatsapp.setup_status()["mode"] == "trial"
+    assert whatsapp.setup_status()["missing"] == ["TWILIO_TRIAL_TEMPLATE_SID"]
+    configure(
+        monkeypatch,
+        twilio_trial_mode=True,
+        twilio_sandbox_mode=False,
+        twilio_trial_template_sid=ALERT,
+    )
+    data = client.get("/api/me").json()
+    assert data["whatsapp_setup"]["configured"]
+    assert ALERT not in json.dumps(data)
+    with pytest.raises(ValueError, match="Choose either"):
+        Settings(twilio_trial_mode=True, twilio_sandbox_mode=True)
+
+
+def test_trial_payload_and_manual_test(client, db, monkeypatch):
+    opt_in(client)
+    configure(
+        monkeypatch,
+        twilio_trial_mode=True,
+        twilio_sandbox_mode=False,
+        twilio_trial_template_sid=ALERT,
+        twilio_whatsapp_from="whatsapp:+12345678901",
+    )
+
+    def handler(request):
+        assert parse_qs(request.content.decode()) == {
+            "To": ["whatsapp:" + NUMBER],
+            "From": ["whatsapp:+12345678901"],
+            "ContentSid": [ALERT],
+        }
+        return httpx.Response(201, json={"sid": MESSAGE})
+
+    mock_http(monkeypatch, handler)
+    result = client.post("/api/notifications/test")
+    assert result.status_code == 200
+    assert result.json()["status"] == "accepted"
+    row = db.scalar(select(Notification))
+    assert row.provider_id == MESSAGE
+    assert "preset template" in row.body
+    assert client.post("/api/notifications/test").status_code == 429
+    with pytest.raises(ValueError, match="manual template tests"):
+        whatsapp.send_message(NUMBER, "Private alert", "critical")
+
+
+def test_trial_scheduled_whatsapp_suppressed_telegram_unaffected(client, db, monkeypatch):
+    user_id = opt_in(client)
+    user = db.get(User, user_id)
+    user.preferences = user.preferences | {"telegram_enabled": True, "daily_hour": 0}
+    db.commit()
+    old = services.enqueue(db, user, "old", "daily", "Private inbox data")
+    db.commit()
+    configure(
+        monkeypatch,
+        twilio_trial_mode=True,
+        twilio_sandbox_mode=False,
+        twilio_trial_template_sid=ALERT,
+    )
+    monkeypatch.setattr(services.telegram, "linked_chat", lambda db, uid: 12345)
+    telegram_send = Mock(return_value="42")
+    monkeypatch.setattr(services.telegram, "send_message", telegram_send)
+    whatsapp_send = Mock(side_effect=AssertionError("trial must never send scheduled alerts"))
+    monkeypatch.setattr(services, "whatsapp", whatsapp_send)
+    services.schedule_notifications(db, user)
+    services.dispatch(db)
+    assert old.status == "canceled"
+    assert not whatsapp_send.called
+    assert telegram_send.called
+    assert all(
+        row.channel == "telegram" for row in db.scalars(select(Notification).where(Notification.id != old.id))
+    )

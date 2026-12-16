@@ -37,7 +37,7 @@ export type User = {
     mode: "demo" | "live";
   };
   whatsapp_setup: {
-    mode: "demo" | "sandbox" | "production";
+    mode: "demo" | "trial" | "sandbox" | "production";
     configured: boolean;
     missing: string[];
     sender: string | null;

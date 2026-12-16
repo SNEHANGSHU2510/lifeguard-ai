@@ -18,12 +18,24 @@ def setup_status():
     ):
         if not re.fullmatch(pattern, getattr(cfg, key)):
             missing.append(key.upper())
-    if not cfg.twilio_sandbox_mode:
+    if cfg.twilio_trial_mode:
+        if not re.fullmatch(r"HX[0-9a-fA-F]{32}", cfg.twilio_trial_template_sid):
+            missing.append("TWILIO_TRIAL_TEMPLATE_SID")
+    elif not cfg.twilio_sandbox_mode:
         for key in ("twilio_daily_template_sid", "twilio_alert_template_sid"):
             if not re.fullmatch(r"HX[0-9a-fA-F]{32}", getattr(cfg, key)):
                 missing.append(key.upper())
+    mode = (
+        "demo"
+        if cfg.demo_mode
+        else "trial"
+        if cfg.twilio_trial_mode
+        else "sandbox"
+        if cfg.twilio_sandbox_mode
+        else "production"
+    )
     return {
-        "mode": "demo" if cfg.demo_mode else "sandbox" if cfg.twilio_sandbox_mode else "production",
+        "mode": mode,
         "configured": cfg.demo_mode or not missing,
         "missing": [] if cfg.demo_mode else missing,
         "sender": cfg.twilio_whatsapp_from
@@ -39,7 +51,12 @@ def send_message(number, body, kind):
     if not re.fullmatch(r"\+[1-9]\d{7,14}", number):
         raise ValueError("A valid international phone number is required")
     data = {"From": cfg.twilio_whatsapp_from, "To": "whatsapp:" + number}
-    if cfg.twilio_sandbox_mode:
+    if cfg.twilio_trial_mode:
+        if kind != "test":
+            raise ValueError("Twilio trial supports manual template tests only")
+        # The new Try out WhatsApp API rejects Body and ContentVariables.
+        data["ContentSid"] = cfg.twilio_trial_template_sid
+    elif cfg.twilio_sandbox_mode:
         # Requires a joined recipient and a user-opened 24-hour service window.
         # Twilio enforces the window; failed submissions are never silently changed to templates.
         data["Body"] = body[:1500]
