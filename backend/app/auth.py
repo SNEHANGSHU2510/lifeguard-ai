@@ -148,7 +148,7 @@ def callback(request: Request, state: str = "", code: str = "", db=Depends(get_d
     tokens.pop("id_token", None)
     tokens["expires"] = now().timestamp() + tokens.get("expires_in", 3600)
     user.tokens = encrypt(tokens)
-    response = RedirectResponse(settings().frontend_url)
+    response = RedirectResponse(settings().frontend_url.rstrip("/") + "/#signed-in")
     response.delete_cookie("lg_oauth")
     return set_session(db, user, response)
 
