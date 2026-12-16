@@ -87,6 +87,17 @@ test("demo inbox, task persistence, feedback, document extraction and settings",
   await page
     .getByRole("button", { name: "Notifications", exact: true })
     .click();
+  await page.getByRole("button", { name: "Generate 12-hour digest" }).click();
+  await expect(page.getByLabel("Review or edit your message")).toHaveValue(
+    /LifeGuard AI.*12-hour digest/,
+  );
+  await expect(page.getByLabel("Review or edit your message")).toHaveValue(
+    /TASKS & DEADLINES/,
+  );
+  await expect(page.getByRole("button", { name: "Copy digest" })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Share digest on WhatsApp" }),
+  ).toHaveCount(0);
   await expect(
     page.getByText("WhatsApp connection test", { exact: true }),
   ).toBeVisible();

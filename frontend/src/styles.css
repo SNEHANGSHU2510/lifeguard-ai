@@ -2033,3 +2033,47 @@ main {
   margin: 0;
   font-size: 0.95rem;
 }
+
+/* Manual digest: editable preview, local copy and explicitly initiated share. */
+.digest-content {
+  display: grid;
+  gap: 12px;
+  padding: 0 22px 24px;
+  min-width: 0;
+}
+.digest-content > button {
+  justify-self: start;
+}
+.digest-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.digest-preview {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 180px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.digest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.digest-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.whatsapp-digest .section-heading {
+  flex-wrap: wrap;
+  gap: 8px;
+}

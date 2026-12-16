@@ -39,6 +39,7 @@ import {
   X,
 } from "lucide-react";
 import HeroLogin, { Copyright } from "./HeroLogin";
+import WhatsAppDigest from "./ManualWhatsAppDigest";
 const ActivityChart = lazy(() => import("./ActivityChart"));
 import {
   api,
@@ -1343,125 +1344,131 @@ export default function App() {
           )}
 
           {page === "Notifications" && (
-            <section className="panel">
-              <div className="section-heading">
-                <div>
-                  <Bell size={18} />
-                  <h2>Notification history</h2>
+            <>
+              <WhatsAppDigest key={user.id} user={user} />
+              <section className="panel mt">
+                <div className="section-heading">
+                  <div>
+                    <Bell size={18} />
+                    <h2>Notification history</h2>
+                  </div>
+                  {!user.demo && (
+                    <button
+                      className="secondary"
+                      disabled={busy || !user.whatsapp_setup.configured}
+                      onClick={() =>
+                        act(
+                          () => api("/notifications/reconcile", "POST"),
+                          "Delivery status check complete. Recent eligible messages were checked.",
+                        )
+                      }
+                    >
+                      <RefreshCw size={15} /> Check WhatsApp delivery
+                    </button>
+                  )}
+                  {user.demo && (
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        act(
+                          () => api("/notifications/preview", "POST"),
+                          "Notification simulation checked. Enable Telegram or WhatsApp in Settings to create reports.",
+                        )
+                      }
+                    >
+                      Run demo schedule
+                    </button>
+                  )}
                 </div>
-                {!user.demo && (
-                  <button
-                    className="secondary"
-                    disabled={busy || !user.whatsapp_setup.configured}
-                    onClick={() =>
-                      act(
-                        () => api("/notifications/reconcile", "POST"),
-                        "Delivery status check complete. Recent eligible messages were checked.",
-                      )
-                    }
-                  >
-                    <RefreshCw size={15} /> Check WhatsApp delivery
-                  </button>
-                )}
-                {user.demo && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      act(
-                        () => api("/notifications/preview", "POST"),
-                        "Notification simulation checked. Enable Telegram or WhatsApp in Settings to create reports.",
-                      )
-                    }
-                  >
-                    Run demo schedule
-                  </button>
-                )}
-              </div>
-              {data.notifications.length ? (
-                data.notifications.map((n) => (
-                  <div className="notice" key={n.id}>
-                    <span className="notice-icon">
-                      <Bell size={18} />
-                    </span>
-                    <div>
+                {data.notifications.length ? (
+                  data.notifications.map((n) => (
+                    <div className="notice" key={n.id}>
+                      <span className="notice-icon">
+                        <Bell size={18} />
+                      </span>
                       <div>
-                        <strong>
-                          {n.kind === "test"
-                            ? `${n.channel === "telegram" ? "Telegram" : "WhatsApp"} connection test`
-                            : `${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)} report`}
-                        </strong>
-                        {n.kind !== "test" && (
-                          <Badge>
-                            {n.channel === "telegram" ? "Telegram" : "WhatsApp"}
+                        <div>
+                          <strong>
+                            {n.kind === "test"
+                              ? `${n.channel === "telegram" ? "Telegram" : "WhatsApp"} connection test`
+                              : `${n.kind.charAt(0).toUpperCase() + n.kind.slice(1)} report`}
+                          </strong>
+                          {n.kind !== "test" && (
+                            <Badge>
+                              {n.channel === "telegram"
+                                ? "Telegram"
+                                : "WhatsApp"}
+                            </Badge>
+                          )}
+                          <Badge
+                            tone={
+                              [
+                                "failed",
+                                "undelivered",
+                                "configuration_required",
+                              ].includes(n.status)
+                                ? "red"
+                                : ["delivered", "read", "simulated"].includes(
+                                      n.status,
+                                    )
+                                  ? "green"
+                                  : "amber"
+                            }
+                          >
+                            {n.channel === "telegram" && n.status === "accepted"
+                              ? "API accepted"
+                              : n.status.replaceAll("_", " ")}
                           </Badge>
-                        )}
-                        <Badge
-                          tone={
-                            [
-                              "failed",
-                              "undelivered",
-                              "configuration_required",
-                            ].includes(n.status)
-                              ? "red"
-                              : ["delivered", "read", "simulated"].includes(
-                                    n.status,
-                                  )
-                                ? "green"
-                                : "amber"
-                          }
-                        >
-                          {n.channel === "telegram" && n.status === "accepted"
-                            ? "API accepted"
-                            : n.status.replaceAll("_", " ")}
-                        </Badge>
-                      </div>
-                      <p>{n.body}</p>
-                      <small>
-                        {date(n.created_at)} · {n.attempts} submission attempts
-                        {n.status_checked_at &&
-                          ` · Last lookup: ${date(n.status_checked_at)}`}
-                      </small>
-                      {n.error_hint && (
-                        <p className="footnote">
-                          {n.error_code &&
-                            `${n.channel === "telegram" ? "Telegram" : "Twilio"} ${n.error_code}: `}
-                          {n.error_hint}
-                        </p>
-                      )}
-                      {n.status === "configuration_required" &&
-                        !n.error_hint && (
+                        </div>
+                        <p>{n.body}</p>
+                        <small>
+                          {date(n.created_at)} · {n.attempts} submission
+                          attempts
+                          {n.status_checked_at &&
+                            ` · Last lookup: ${date(n.status_checked_at)}`}
+                        </small>
+                        {n.error_hint && (
                           <p className="footnote">
-                            Set up{" "}
-                            {n.channel === "telegram" ? "Telegram" : "Twilio"}{" "}
-                            in the backend environment, then send a new test.
+                            {n.error_code &&
+                              `${n.channel === "telegram" ? "Telegram" : "Twilio"} ${n.error_code}: `}
+                            {n.error_hint}
                           </p>
                         )}
-                      {(n.status === "delivery_unknown" ||
-                        n.status === "sending") && (
-                        <p className="footnote">
-                          {n.channel === "telegram"
-                            ? "Check your Telegram chat before retrying to avoid duplicate messages."
-                            : "Check Twilio Messaging Logs before retrying to avoid duplicate messages."}
-                        </p>
-                      )}
-                      {["accepted", "queued", "sent"].includes(n.status) && (
-                        <p className="footnote">
-                          {n.channel === "telegram"
-                            ? "Telegram accepted the API request; device delivery and read receipts are unavailable."
-                            : "Waiting for provider delivery confirmation."}
-                        </p>
-                      )}
+                        {n.status === "configuration_required" &&
+                          !n.error_hint && (
+                            <p className="footnote">
+                              Set up{" "}
+                              {n.channel === "telegram" ? "Telegram" : "Twilio"}{" "}
+                              in the backend environment, then send a new test.
+                            </p>
+                          )}
+                        {(n.status === "delivery_unknown" ||
+                          n.status === "sending") && (
+                          <p className="footnote">
+                            {n.channel === "telegram"
+                              ? "Check your Telegram chat before retrying to avoid duplicate messages."
+                              : "Check Twilio Messaging Logs before retrying to avoid duplicate messages."}
+                          </p>
+                        )}
+                        {["accepted", "queued", "sent"].includes(n.status) && (
+                          <p className="footnote">
+                            {n.channel === "telegram"
+                              ? "Telegram accepted the API request; device delivery and read receipts are unavailable."
+                              : "Waiting for provider delivery confirmation."}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
-              ) : (
-                <Empty>
-                  Your notification history will appear here. Enable Telegram,
-                  WhatsApp, or both in Settings.
-                </Empty>
-              )}
-            </section>
+                  ))
+                ) : (
+                  <Empty>
+                    Your notification history will appear here. Enable Telegram,
+                    WhatsApp, or both in Settings.
+                  </Empty>
+                )}
+              </section>
+            </>
           )}
 
           {page === "Analytics" && (
@@ -1594,7 +1601,11 @@ export default function App() {
                       </p>
                     )}
                     <label className="toggle-row">
-                      <span>{user.whatsapp_setup.mode === "trial" ? "Enable WhatsApp test messages" : "Enable WhatsApp notifications"}</span>
+                      <span>
+                        {user.whatsapp_setup.mode === "trial"
+                          ? "Enable WhatsApp test messages"
+                          : "Enable WhatsApp notifications"}
+                      </span>
                       <input
                         type="checkbox"
                         checked={prefs.whatsapp_enabled}
@@ -1607,7 +1618,11 @@ export default function App() {
                       />
                     </label>
                     {user.whatsapp_setup.mode === "trial" && (
-                      <p className="footnote">Twilio trial is test-only. Automatic WhatsApp reports and alerts are paused; Telegram scheduling is unaffected.</p>
+                      <p className="footnote">
+                        Twilio trial is test-only. Automatic WhatsApp reports
+                        and alerts are paused; Telegram scheduling is
+                        unaffected.
+                      </p>
                     )}
                   </div>
                   <label>
@@ -1640,7 +1655,8 @@ export default function App() {
                   )}
                   <p className="footnote">
                     Only enter a WhatsApp number that you own or have permission
-                    to use. {user.whatsapp_setup.mode === "trial"
+                    to use.{" "}
+                    {user.whatsapp_setup.mode === "trial"
                       ? "Enabling WhatsApp allows manual tests at this number."
                       : "Enabling WhatsApp opts you into reports at this number."}{" "}
                     {user.demo
@@ -1866,9 +1882,11 @@ export default function App() {
                       </p>
                     ) : user.whatsapp_setup.mode === "trial" ? (
                       <p className="footnote">
-                        Twilio Try out WhatsApp uses a preset template and a verified,
-                        joined recipient. Send a manual test to check delivery.
-                        Daily reports and alerts are not sent in trial mode.
+                        Twilio Try out WhatsApp uses a preset template and a
+                        verified, joined recipient. Send a manual test to check
+                        delivery. Daily reports and alerts are not sent in trial
+                        mode. Use the manual digest below for custom content
+                        without using Twilio credits.
                       </p>
                     ) : user.whatsapp_setup.mode === "sandbox" ? (
                       <p className="footnote">
@@ -1939,6 +1957,12 @@ export default function App() {
                       {user.demo
                         ? "Simulate test message"
                         : "Send test WhatsApp"}
+                    </button>
+                    <button
+                      className="secondary"
+                      onClick={() => go("Notifications")}
+                    >
+                      Prepare manual WhatsApp digest <ArrowRight size={14} />
                     </button>
                     <button
                       className="secondary"
