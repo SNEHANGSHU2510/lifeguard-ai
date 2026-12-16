@@ -1,8 +1,13 @@
-﻿import {
+import { useState, type CSSProperties } from "react";
+import {
   ArrowDown,
   ArrowRight,
   CalendarDays,
-  Check,
+  Bell,
+  FileText,
+  ListTodo,
+  Pause,
+  Play,
   Inbox,
   Link2,
   LoaderCircle,
@@ -10,6 +15,57 @@
   ShieldCheck,
   Sun,
 } from "lucide-react";
+
+const orbitFeatures = [
+  {
+    icon: Inbox,
+    id: "inbox",
+    label: "EMAIL INTELLIGENCE",
+    title: "A focused inbox.",
+    description:
+      "Find the important messages and understand what deserves your attention.",
+  },
+  {
+    icon: ListTodo,
+    id: "tasks",
+    label: "RESPONSIBILITIES",
+    title: "Your next step.",
+    description:
+      "Review extracted responsibilities, track deadlines and mark work complete.",
+  },
+  {
+    icon: Link2,
+    id: "promises",
+    label: "PROMISEKEEPER",
+    title: "Keep your word.",
+    description:
+      "Keep commitments in view and prepare follow-up drafts when needed.",
+  },
+  {
+    icon: CalendarDays,
+    id: "calendar",
+    label: "YOUR SCHEDULE",
+    title: "Make room.",
+    description:
+      "See upcoming events and review suggested additions before approving them.",
+  },
+  {
+    icon: FileText,
+    id: "documents",
+    label: "DOCUMENT INSIGHTS",
+    title: "Pages to plans.",
+    description:
+      "Analyze PDFs and text files to uncover responsibilities and important dates.",
+  },
+  {
+    icon: Bell,
+    id: "reminders",
+    label: "TIMELY REMINDERS",
+    title: "Stay in the loop.",
+    description:
+      "Opt into WhatsApp reports and reminders when the integration is configured.",
+  },
+];
 
 export const AUTHOR = "Snehangshu De";
 export function Copyright() {
@@ -36,6 +92,7 @@ export default function HeroLogin({
   error: string;
   onSignIn: () => void;
 }) {
+  const [orbitPaused, setOrbitPaused] = useState(false);
   return (
     <div className="hero-site">
       <header className="hero-nav">
@@ -130,10 +187,12 @@ export default function HeroLogin({
                 : "Read-only email access. Calendar changes need your approval."}
             </p>
           </div>
-          <div className="hero-sculpture" aria-hidden="true">
-            <div className="sculpture-orbit orbit-a" />
-            <div className="sculpture-orbit orbit-b" />
-            <div className="sculpture-plinth" />
+          <div
+            className={`hero-sculpture revolving-sculpture${orbitPaused ? " orbit-paused" : ""}`}
+          >
+            <div className="sculpture-orbit orbit-a" aria-hidden="true" />
+            <div className="sculpture-orbit orbit-b" aria-hidden="true" />
+            <div className="sculpture-plinth" aria-hidden="true" />
             <img
               className="hero-logo"
               src="/brand/lifeguard-3d.png"
@@ -141,28 +200,44 @@ export default function HeroLogin({
               width="400"
               height="400"
             />
-            <div className="floating-label label-inbox">
-              <span>
-                <Inbox size={20} />
-              </span>
-              <div>
-                <small>LESS NOISE</small>
-                <strong>A focused inbox.</strong>
-              </div>
-              <Check size={15} />
+            <div
+              className="feature-orbit"
+              aria-label="Explore LifeGuard features"
+            >
+              {orbitFeatures.map(({ icon: Icon, ...feature }, index) => (
+                <a
+                  key={feature.id}
+                  className="orbit-feature"
+                  href={`#feature-${feature.id}`}
+                  style={
+                    {
+                      "--orbit-start": `${(index * 100) / orbitFeatures.length}%`,
+                      "--orbit-delay": `${(-index * 36) / orbitFeatures.length}s`,
+                    } as CSSProperties
+                  }
+                >
+                  <span className="orbit-feature-icon">
+                    <Icon size={18} />
+                  </span>
+                  <span>
+                    <small>{feature.label}</small>
+                    <strong>{feature.title}</strong>
+                  </span>
+                </a>
+              ))}
             </div>
-            <div className="floating-label label-promises">
-              <span>
-                <Link2 size={20} />
-              </span>
-              <div>
-                <small>MORE FOLLOW-THROUGH</small>
-                <strong>Keep your word.</strong>
-              </div>
+            <div className="orbit-toolbar">
+              <span>EVERYTHING IN YOUR ORBIT.</span>
+              <button
+                className="orbit-toggle"
+                aria-pressed={orbitPaused}
+                onClick={() => setOrbitPaused(!orbitPaused)}
+              >
+                {orbitPaused ? <Play size={13} /> : <Pause size={13} />}
+                {orbitPaused ? "Resume rotation" : "Pause rotation"}
+              </button>
+              <span className="orbit-reduced-note">Motion reduced</span>
             </div>
-            <span className="sculpture-caption">
-              YOUR PRIORITIES, PROTECTED.
-            </span>
           </div>
         </section>
         <section
@@ -180,35 +255,20 @@ export default function HeroLogin({
             <p>Give the important things a place to land.</p>
           </div>
           <div className="hero-feature-grid">
-            {[
-              {
-                icon: Inbox,
-                number: "01",
-                title: "See what matters.",
-                text: "Find the important messages, understand the context and turn your inbox into a clear starting point.",
-              },
-              {
-                icon: Link2,
-                number: "02",
-                title: "Follow through.",
-                text: "Keep responsibilities and promises in view, with their sources and deadlines close at hand.",
-              },
-              {
-                icon: CalendarDays,
-                number: "03",
-                title: "Make room for life.",
-                text: "Review suggested calendar events and choose what belongs in your day. You stay in control.",
-              },
-            ].map(({ icon: Icon, ...feature }) => (
-              <article className="hero-feature" key={feature.number}>
+            {orbitFeatures.map(({ icon: Icon, ...feature }, index) => (
+              <article
+                className="hero-feature"
+                id={`feature-${feature.id}`}
+                key={feature.id}
+              >
                 <div>
                   <span className="feature-icon">
                     <Icon size={25} strokeWidth={1.5} />
                   </span>
-                  <small>{feature.number}</small>
+                  <small>{String(index + 1).padStart(2, "0")}</small>
                 </div>
                 <h3>{feature.title}</h3>
-                <p>{feature.text}</p>
+                <p>{feature.description}</p>
               </article>
             ))}
           </div>

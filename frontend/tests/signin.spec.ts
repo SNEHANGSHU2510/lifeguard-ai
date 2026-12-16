@@ -33,11 +33,34 @@ test("professional sign-in supports themes, mobile and Google navigation", async
   ).toBeVisible();
   await expect(page.locator(".hero-logo")).toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  const satellites = page.locator(".orbit-feature");
+  await expect(satellites).toHaveCount(6);
+  await expect(satellites.first()).toHaveCSS(
+    "animation-name",
+    "feature-revolution",
+  );
+  const positions = await satellites.first().evaluate((element) => {
+    const animation = element.getAnimations()[0];
+    animation.currentTime = 0;
+    const start = element.getBoundingClientRect();
+    animation.currentTime = 9000;
+    const end = element.getBoundingClientRect();
+    return { distance: Math.hypot(end.x - start.x, end.y - start.y) };
+  });
+  expect(positions.distance).toBeGreaterThan(50);
+  await page.getByRole("button", { name: "Pause rotation" }).click();
+  await page.mouse.move(0, 0);
+  await expect(satellites.first()).toHaveCSS("animation-play-state", "paused");
+  await page.getByRole("button", { name: "Resume rotation" }).click();
+  await page.getByRole("button", { name: "Continue with Google" }).focus();
+  await page.mouse.move(0, 0);
+  await expect(satellites.first()).toHaveCSS("animation-play-state", "running");
   await expect(page.locator(".hero-logo")).toHaveCSS(
     "animation-name",
     "shield-enter, shield-float",
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(satellites.first()).toHaveCSS("animation-name", "none");
   await expect(
     page.getByText("Designed & developed by Snehangshu De."),
   ).toBeVisible();
