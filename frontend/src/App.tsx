@@ -332,7 +332,13 @@ export default function App() {
   if (loading)
     return (
       <div className="startup">
-        <ShieldCheck size={44} />
+        <img
+          className="lifeguard-mark"
+          src="/brand/lifeguard-3d.png"
+          alt=""
+          width="64"
+          height="64"
+        />
         <h2>LifeGuard AI</h2>
         <LoaderCircle className="spin" />
       </div>
@@ -351,7 +357,13 @@ export default function App() {
         </button>
         <div className="login-card">
           <div className="brand-symbol">
-            <ShieldCheck size={30} />
+            <img
+              className="lifeguard-mark"
+              src="/brand/lifeguard-3d.png"
+              alt=""
+              width="64"
+              height="64"
+            />
           </div>
           <Badge tone="green">LIVE MODE</Badge>
           <h1>Connect your services.</h1>
@@ -386,7 +398,13 @@ export default function App() {
         <header className="signin-header">
           <a className="signin-brand" href="/" aria-label="LifeGuard AI home">
             <span className="brand-symbol">
-              <ShieldCheck size={22} />
+              <img
+                className="lifeguard-mark"
+                src="/brand/lifeguard-3d.png"
+                alt=""
+                width="64"
+                height="64"
+              />
             </span>
             <span>
               LifeGuard <span className="brand-ai">AI</span>
@@ -454,7 +472,13 @@ export default function App() {
           <section className="signin-entry" aria-labelledby="signin-title">
             <div className="signin-form">
               <div className="signin-entry-icon">
-                <ShieldCheck size={27} strokeWidth={1.5} />
+                <img
+                  className="lifeguard-mark"
+                  src="/brand/lifeguard-3d.png"
+                  alt=""
+                  width="64"
+                  height="64"
+                />
               </div>
               <span className="signin-overline">YOUR PERSONAL WORKSPACE</span>
               <h2 id="signin-title">
@@ -686,7 +710,13 @@ export default function App() {
           }}
         >
           <span className="brand-symbol">
-            <ShieldCheck size={23} />
+            <img
+              className="lifeguard-mark"
+              src="/brand/lifeguard-3d.png"
+              alt=""
+              width="64"
+              height="64"
+            />
           </span>
           <span>
             LifeGuard<span className="brand-ai"> AI</span>

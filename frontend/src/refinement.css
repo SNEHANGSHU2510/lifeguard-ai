@@ -900,3 +900,39 @@ nav button.active {
     font-size: 9px;
   }
 }
+
+/* Shared dimensional brand mark; transparent asset supports both themes. */
+.lifeguard-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.brand-symbol:has(.lifeguard-mark) {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  width: 44px;
+  height: 48px;
+}
+.signin-brand .brand-symbol:has(.lifeguard-mark) {
+  width: 44px;
+  height: 48px;
+}
+.signin-entry-icon:has(.lifeguard-mark) {
+  width: 76px;
+  height: 84px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.startup > .lifeguard-mark {
+  width: 70px;
+  height: 78px;
+}
+.login-card > .brand-symbol:has(.lifeguard-mark) {
+  width: 70px;
+  height: 78px;
+}

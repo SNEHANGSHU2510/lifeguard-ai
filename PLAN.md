@@ -82,3 +82,7 @@ The final backend and frontend were restarted with the tested code and left runn
 ### Login refinement (17 December 2026)
 - Replaced the decorative orbit layout with an editorial forest-green introduction and focused Google sign-in panel. Added a recognizable Google mark, clear permission explanation, restrained type hierarchy and responsive sign-in-first mobile layout. Existing live/demo authentication actions remain unchanged.
 - Verified production build and two mocked Playwright regressions (sign-in and sync). Sign-in checks cover light/dark rendering, 390px overflow, visible mobile sign-in and navigation to the Google authorization endpoint. Reviewed desktop and mobile screenshots; OAuth provider exchange itself was not rerun for this visual change.
+
+### 3D identity (17 December 2026)
+- Generated a transparent emerald shield with a silver check mark using the built-in image-generation tool. Workspace asset and full generation prompt are stored in frontend/public/brand.
+- Applied the mark to sign-in, sidebar, setup, loading, favicon and Apple touch icon. Kept contextual security icons distinct from branding. Production build and both sign-in/sync browser regressions passed; reviewed rendered dark sign-in screenshot. Source PNG remains approximately 1.3 MB; no new live-integration validation was necessary for this asset change.
