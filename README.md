@@ -212,6 +212,10 @@ If your console shows **Try out WhatsApp**, use the [new trial setup steps](docs
 
 Twilio's trial API accepts only a preset template, not custom notification text. LifeGuard therefore pauses automatic WhatsApp sends during trial mode (Telegram remains independent). The trial test displays Twilio's actual preset on the phone, not the LifeGuard-generated body. See the [official trial documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp). Do not rely on it for scheduled reminders.
 
+#### Manual WhatsApp digest (no Twilio usage)
+
+Open **Notifications → Generate 12-hour digest** (or **Settings & integrations → WhatsApp connection → Prepare manual WhatsApp digest**). Review/edit the current inbox, priority email, task/deadline and calendar summary. Open the saved WhatsApp chat with the draft prefilled when short enough, or copy and paste the full digest. Press Send yourself. The app suggests two check-ins 12 hours apart based on your saved report hour; it never sends these manually prepared reports in the background. This works even without Twilio credentials or a Telegram bot; demo only permits copying synthetic drafts. See the [manual setup steps](docs/notification-setup.md#manual-whatsapp-digest-works-without-twilio-credits).
+
 #### Quick start: legacy sandbox (testing only)
 
 1. Sign in at [Twilio Console](https://console.twilio.com/). Activate the WhatsApp Sandbox in the legacy console (Messaging → Try it out → Send a WhatsApp message). Follow the displayed joining instructions from your own WhatsApp phone. If your account only offers the new Try out WhatsApp, follow the trial steps above instead.
