@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
 from . import telegram
 from .config import settings
@@ -111,6 +111,19 @@ def enqueue(db, user, key, kind, body, channel="whatsapp"):
 def enabled_channels(db, user, prefs, *, kind=None):
     channels = []
     cfg = settings()
+    if kind == "trial_reminder":
+        return (
+            ["whatsapp"]
+            if (
+                not cfg.demo_mode
+                and cfg.twilio_trial_mode
+                and prefs.whatsapp_enabled
+                and prefs.whatsapp_number
+                and prefs.whatsapp_trial_reminders_enabled
+                and setup_status()["configured"]
+            )
+            else []
+        )
     whatsapp_allowed = cfg.demo_mode or not cfg.twilio_trial_mode or kind == "test"
     if prefs.whatsapp_enabled and prefs.whatsapp_number and whatsapp_allowed:
         channels.append("whatsapp")
@@ -265,9 +278,50 @@ def schedule_notifications(db, user):
         _schedule_notifications(db, user)
 
 
+def trial_reminder_slot(prefs, checked):
+    local = checked.astimezone(ZoneInfo(prefs.timezone))
+    if local.hour not in {prefs.daily_hour, (prefs.daily_hour + 12) % 24}:
+        return None
+    return f"trial-reminder:{local.date().isoformat()}:{local.hour:02d}"
+
+
+def trial_reminder_recent_attempt(db, checked):
+    # The installation uses a shared Twilio account. Only aggregate attempt
+    # metadata is inspected; no other user's content or identity is exposed.
+    return bool(
+        db.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.channel == "whatsapp",
+                Notification.kind == "trial_reminder",
+                Notification.attempts > 0,
+                Notification.created_at > checked - timedelta(hours=12),
+            )
+        )
+    )
+
+
+def schedule_trial_reminder(db, user, prefs):
+    if "whatsapp" not in enabled_channels(db, user, prefs, kind="trial_reminder"):
+        return
+    checked = now()
+    slot = trial_reminder_slot(prefs, checked)
+    if slot and not trial_reminder_recent_attempt(db, checked):
+        enqueue(
+            db,
+            user,
+            slot,
+            "trial_reminder",
+            "Twilio trial check-in (fixed sample template, not an actual email or event). Open LifeGuard AI for your digest.",
+        )
+
+
 def _schedule_notifications(db, user):
     prefs = Preferences.model_validate(user.preferences)
+    schedule_trial_reminder(db, user, prefs)
     if not enabled_channels(db, user, prefs):
+        db.commit()
         return
     local = now().astimezone(ZoneInfo(prefs.timezone))
     items = db.scalars(select(Item).where(Item.user_id == user.id)).all()
@@ -321,6 +375,19 @@ def dispatch(db, *, user_id=None, notification_id=None):
                 message.status = "canceled"
                 db.commit()
                 continue
+            if message.kind == "trial_reminder":
+                checked = now()
+                if (
+                    message.dedupe_key != trial_reminder_slot(prefs, checked)
+                    or message.attempts
+                    or trial_reminder_recent_attempt(db, checked)
+                ):
+                    message.status = "canceled"
+                    db.commit()
+                    continue
+                # For this kind, created_at tracks the first submission time so
+                # delayed scheduler runs cannot violate the rolling quota cap.
+                message.created_at = checked
             message.status, message.attempts = "sending", message.attempts + 1
             message.error_code = None
             db.commit()
@@ -351,7 +418,7 @@ def dispatch(db, *, user_id=None, notification_id=None):
                 except httpx.HTTPStatusError as exc:
                     message.error_code = response_error_code(exc.response)
                     status = exc.response.status_code
-                    if status == 429 and message.attempts < 4:
+                    if status == 429 and message.kind != "trial_reminder" and message.attempts < 4:
                         message.status = "pending"
                     elif status in {401, 403}:
                         message.status = "configuration_required"

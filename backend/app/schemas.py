@@ -105,6 +105,7 @@ class Preferences(BaseModel):
     daily_hour: int = Field(default=8, ge=0, le=23)
     telegram_enabled: bool = False
     whatsapp_enabled: bool = False
+    whatsapp_trial_reminders_enabled: bool = False
     whatsapp_number: str = Field(default="", pattern=r"^(\+[1-9]\d{7,14})?$")
     critical_alerts: bool = True
     deadline_reminders: bool = True

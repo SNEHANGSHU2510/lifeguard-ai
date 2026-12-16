@@ -72,7 +72,7 @@ If your bot is blocked or the token changes to a different bot, disconnect/recon
 
 ## 3. WhatsApp (Twilio)
 
-### A. New Twilio trial (Try out WhatsApp; manual connection tests)
+### A. New Twilio trial (Try out WhatsApp; tests and optional check-ins)
 
 1. In Twilio Console, select **Try out WhatsApp**, verify your phone and send the join message shown in the console.
 2. Select a preset template and click **Send message**. Open the **API** tab and copy the sender and the template's `content_sid` (starts HX). Use only values for your own Twilio account. The [trial API documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp) specifies the supported request fields.
@@ -88,9 +88,15 @@ If your bot is blocked or the token changes to a different bot, disconnect/recon
    ```
 
    Leave your other settings intact. Set `DEMO_MODE=false` to allow live tests. Keep credentials local and never commit them.
-4. Restart the backend. In Settings, save your verified, joined phone number and turn on **Enable WhatsApp test messages**. Click **Send test WhatsApp**, then verify receipt on the phone and check Notifications for delivery status.
+4. Restart the backend. In Settings, save your verified, joined phone number and turn on **Enable WhatsApp trial messages**. Click **Send test WhatsApp**, then verify receipt on the phone and check Notifications for delivery status.
 
-**Limitation:** The new trial does not permit custom message bodies or template variables. A test delivers the selected Twilio preset (which may contain sample appointment information). To prevent misleading messages and conserve the limited trial quota, LifeGuard pauses automatic WhatsApp alerts and reports in this mode, including any previously pending automatic WhatsApp submissions. Telegram remains independent. Quotas and trial expiry are controlled by Twilio. Before switching to production, turn off the WhatsApp opt-in, then configure real approved templates, review costs and opt in again if desired.
+**Limitation:** The new trial does not permit custom message bodies or template variables. A test delivers the selected Twilio preset (which may contain sample appointment or outage information). LifeGuard still pauses actual automatic WhatsApp alerts and reports in this mode; Telegram is independent.
+
+#### Optional twice-daily Twilio check-ins
+
+After verifying the actual template on your own phone, go to **Notification preferences**, enable WhatsApp trial messages and **Enable twice-daily Twilio check-ins**, set the daily report hour and timezone, and save. The setting is off by default. For example, with hour 8 and Asia/Kolkata, the scheduler attempts the preset at 08:00 and 20:00. The backend and scheduler must be running. The fixed template is **not an actual appointment, outage or inbox report**. Treat the sample only as a prompt to open LifeGuard and generate the manual digest. Do not opt in for somebody else's number or if the preset is confusing.
+
+The installation is limited to one automatic preset submission attempt per rolling 12 hours, shared across all users because the Twilio account is shared. A missed slot is not replayed outside its scheduled hour; rate-limit errors and other failed submissions are not retried automatically. Delays can skip a slot to preserve the cap. Manual tests, joins and provider replies may use additional trial units. Quotas, session membership and trial expiry are controlled by Twilio; the app does not read remaining units. Turn off check-ins if you want to conserve the remaining balance. Disable the WhatsApp opt-in before changing templates or upgrading; review actual pricing and opt in again only if desired.
 
 #### Manual WhatsApp digest (works without Twilio credits)
 
@@ -155,7 +161,7 @@ In **Settings & integrations → Notification preferences**:
 | Both | On | On |
 | No external alerts | Off | Off |
 
-The new Twilio trial is test-only, regardless of the saved WhatsApp toggle. Click **Save preferences** after changing the toggles. Set your time zone (e.g. `Asia/Kolkata`), daily report hour (0–23), and critical/deadline reminder toggles. The scheduler checks each minute; existing critical email detection queues alerts during ingestion. Each enabled provider gets its own deduplicated outbox record for the same event. An error on one provider does not block the other's submission. Disabling a channel cancels its pending records without affecting the other channel; past history remains. A previously canceled event is not silently replayed when a channel is re-enabled.
+The new Twilio trial sends only fixed sample templates: manual tests, or separately opted-in twice-daily check-ins. Actual automatic WhatsApp alerts remain disabled in trial mode. Click **Save preferences** after changing the toggles. Set your time zone (e.g. `Asia/Kolkata`), daily report hour (0–23), and critical/deadline reminder toggles. The scheduler checks each minute; existing critical email detection queues alerts during ingestion. Each enabled provider gets its own deduplicated outbox record for the same event. An error on one provider does not block the other's submission. Disabling a channel cancels its pending records without affecting the other channel; past history remains. A previously canceled event is not silently replayed when a channel is re-enabled.
 
 To demonstrate without external messages, use `DEMO_MODE=true` in a separate demo configuration and select **Simulate Telegram connection**, save **Enable Telegram notifications**, and optionally enable a synthetic WhatsApp number. Send the simulated tests and choose **Run demo schedule** in Notifications. No provider calls will be made. Switch back to your separate live configuration when ready.
 

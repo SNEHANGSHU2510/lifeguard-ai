@@ -51,9 +51,11 @@ def send_message(number, body, kind):
     if not re.fullmatch(r"\+[1-9]\d{7,14}", number):
         raise ValueError("A valid international phone number is required")
     data = {"From": cfg.twilio_whatsapp_from, "To": "whatsapp:" + number}
+    if kind == "trial_reminder" and not cfg.twilio_trial_mode:
+        raise ValueError("Trial reminders require trial mode")
     if cfg.twilio_trial_mode:
-        if kind != "test":
-            raise ValueError("Twilio trial supports manual template tests only")
+        if kind not in {"test", "trial_reminder"}:
+            raise ValueError("Twilio trial supports manual template tests and opted-in preset reminders only")
         # The new Try out WhatsApp API rejects Body and ContentVariables.
         data["ContentSid"] = cfg.twilio_trial_template_sid
     elif cfg.twilio_sandbox_mode:

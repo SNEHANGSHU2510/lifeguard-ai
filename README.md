@@ -208,13 +208,13 @@ Daily plans use Gemini when generated via **Refresh plan** or the scheduled dail
 
 #### New Twilio trial (testing only)
 
-If your console shows **Try out WhatsApp**, use the [new trial setup steps](docs/notification-setup.md#3-whatsapp-twilio). Set `TWILIO_TRIAL_MODE=true`, `TWILIO_SANDBOX_MODE=false`, `TWILIO_TRIAL_TEMPLATE_SID` to the preset Content SID from the API tab, and set your actual credentials and sender. Save your verified, joined phone number and enable WhatsApp test messages in Settings, then click **Send test WhatsApp**.
+If your console shows **Try out WhatsApp**, use the [new trial setup steps](docs/notification-setup.md#3-whatsapp-twilio). Set `TWILIO_TRIAL_MODE=true`, `TWILIO_SANDBOX_MODE=false`, `TWILIO_TRIAL_TEMPLATE_SID` to the preset Content SID from the API tab, and set your actual credentials and sender. Save your verified, joined phone number and enable WhatsApp trial messages in Settings, then click **Send test WhatsApp**.
 
-Twilio's trial API accepts only a preset template, not custom notification text. LifeGuard therefore pauses automatic WhatsApp sends during trial mode (Telegram remains independent). The trial test displays Twilio's actual preset on the phone, not the LifeGuard-generated body. See the [official trial documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp). Do not rely on it for scheduled reminders.
+Twilio's trial API accepts only preset templates, not custom notification text. Actual email reports and deadline/critical alerts remain paused for trial WhatsApp (Telegram is independent). After seeing the real preset on your own phone, you may separately enable **twice-daily Twilio check-ins** in Notification preferences. The received text is a fixed sample that may mention fictional appointments or outages; treat it only as a signal to look at LifeGuard and generate the manual digest. The server attempts at most one automatic preset submission per rolling 12 hours across this installation, during the selected hour and its opposite 12-hour slot, with no catch-up or automatic retries of failed trial check-ins. Manual tests and provider join messages consume extra trial quota. Keep the scheduler running, and disable the trial check-ins before upgrading or changing your template. Trial usage, expiry, joining and pricing are still controlled by Twilio. See the [official trial documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp).
 
 #### Manual WhatsApp digest (no Twilio usage)
 
-Open **Notifications → Generate 12-hour digest** (or **Settings & integrations → WhatsApp connection → Prepare manual WhatsApp digest**). Review/edit the current inbox, priority email, task/deadline and calendar summary. Open the saved WhatsApp chat with the draft prefilled when short enough, or copy and paste the full digest. Press Send yourself. The app suggests two check-ins 12 hours apart based on your saved report hour; it never sends these manually prepared reports in the background. This works even without Twilio credentials or a Telegram bot; demo only permits copying synthetic drafts. See the [manual setup steps](docs/notification-setup.md#manual-whatsapp-digest-works-without-twilio-credits).
+Open **Notifications → Generate 12-hour digest** (or **Settings & integrations → WhatsApp connection → Prepare manual WhatsApp digest**). Review/edit the current inbox, priority email, task/deadline and calendar summary. Open the saved WhatsApp chat with the draft prefilled when short enough, or copy and paste the full digest. Press Send yourself. The app suggests two check-ins 12 hours apart based on your saved report hour; it never sends these manually prepared reports in the background. Optional Twilio trial check-ins are separate fixed sample messages. This works even without Twilio credentials or a Telegram bot; demo only permits copying synthetic drafts. See the [manual setup steps](docs/notification-setup.md#manual-whatsapp-digest-works-without-twilio-credits).
 
 #### Quick start: legacy sandbox (testing only)
 
@@ -273,7 +273,7 @@ Copy the complete template from [`.env.example`](.env.example). Fill in the requ
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth credentials | Required in live mode |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI access and model | Key required in live mode |
 | `TELEGRAM_BOT_TOKEN` | Optional dedicated bot token from BotFather | Required only for live Telegram alerts |
-| `TWILIO_TRIAL_MODE` | New Twilio trial, manual tests only | `false`; set `true` for trial testing |
+| `TWILIO_TRIAL_MODE` | New Twilio trial, preset tests and opt-in check-ins | `false`; set `true` for trial testing |
 | `TWILIO_TRIAL_TEMPLATE_SID` | Twilio preset template | Required in trial mode |
 | `TWILIO_SANDBOX_MODE` | Use the legacy WhatsApp Sandbox free-form test mode | `false`; set `true` for sandbox testing |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | WhatsApp service credentials | Required only for live WhatsApp notifications |

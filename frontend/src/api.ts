@@ -3,6 +3,7 @@ export type Preferences = {
   daily_hour: number;
   telegram_enabled: boolean;
   whatsapp_enabled: boolean;
+  whatsapp_trial_reminders_enabled?: boolean;
   whatsapp_number: string;
   critical_alerts: boolean;
   deadline_reminders: boolean;

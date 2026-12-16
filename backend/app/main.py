@@ -318,8 +318,34 @@ def preferences(payload: Preferences, user=Depends(current_user), db=Depends(get
         if payload.telegram_enabled and not telegram.linked_chat(db, user.id):
             raise HTTPException(422, "Connect your private Telegram bot chat before enabling Telegram")
         old = Preferences.model_validate(user.preferences)
+        if not payload.whatsapp_enabled:
+            payload.whatsapp_trial_reminders_enabled = False
+        if payload.whatsapp_trial_reminders_enabled:
+            if setup_status()["mode"] != "trial":
+                # Carrying an old opt-in into production must not authorize a
+                # different message type or resurrect trial reminders.
+                payload.whatsapp_trial_reminders_enabled = False
+            elif (
+                not payload.whatsapp_enabled
+                or not payload.whatsapp_number
+                or not setup_status()["configured"]
+            ):
+                raise HTTPException(422, "Configure and enable WhatsApp before opting into trial check-ins")
+            elif old.whatsapp_trial_reminders_enabled and old.whatsapp_number != payload.whatsapp_number:
+                # The previous opt-in was granted for the previous recipient.
+                payload.whatsapp_trial_reminders_enabled = False
         if not payload.whatsapp_enabled or old.whatsapp_number != payload.whatsapp_number:
             cancel_channel(db, user.id, "whatsapp")
+        if old.whatsapp_trial_reminders_enabled and not payload.whatsapp_trial_reminders_enabled:
+            for notice in db.scalars(
+                select(Notification).where(
+                    Notification.user_id == user.id,
+                    Notification.channel == "whatsapp",
+                    Notification.kind == "trial_reminder",
+                    Notification.status == "pending",
+                )
+            ):
+                notice.status = "canceled"
         if not payload.telegram_enabled:
             cancel_channel(db, user.id, "telegram")
         user.preferences = payload.model_dump()

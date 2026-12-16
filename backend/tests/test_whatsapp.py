@@ -284,3 +284,143 @@ def test_trial_scheduled_whatsapp_suppressed_telegram_unaffected(client, db, mon
     assert all(
         row.channel == "telegram" for row in db.scalars(select(Notification).where(Notification.id != old.id))
     )
+
+
+def configure_trial(monkeypatch):
+    return configure(
+        monkeypatch, twilio_trial_mode=True, twilio_sandbox_mode=False, twilio_trial_template_sid=ALERT
+    )
+
+
+def enable_trial_checkins(client):
+    prefs = client.get("/api/me").json()["preferences"]
+    result = client.put("/api/preferences", json=prefs | {"whatsapp_trial_reminders_enabled": True})
+    assert result.status_code == 200 and result.json()["whatsapp_trial_reminders_enabled"]
+
+
+def test_trial_reminders_twice_daily_one_attempt_per_12_hours(client, db, monkeypatch):
+    from datetime import datetime, timedelta
+
+    user_id = opt_in(client)
+    user = db.get(User, user_id)
+    configure_trial(monkeypatch)
+    enable_trial_checkins(client)
+    clock = [datetime.fromisoformat("2026-12-17T08:00:05+05:30")]
+    monkeypatch.setattr(services, "now", lambda: clock[0])
+    sent = []
+
+    def handler(request):
+        form = parse_qs(request.content.decode())
+        assert form == {
+            "To": ["whatsapp:" + NUMBER],
+            "From": ["whatsapp:+14155238886"],
+            "ContentSid": [ALERT],
+        }
+        sent.append(clock[0])
+        return httpx.Response(201, json={"sid": MESSAGE})
+
+    mock_http(monkeypatch, handler)
+    for offset in (0, 1, 60, 360, 719, 720, 721):
+        clock[0] = datetime.fromisoformat("2026-12-17T08:00:05+05:30") + timedelta(minutes=offset)
+        services.schedule_notifications(db, user)
+        services.dispatch(db)
+    assert len(sent) == 2 and sent[1] - sent[0] == timedelta(hours=12)
+    rows = db.scalars(select(Notification)).all()
+    assert len(rows) == 2
+    assert all(
+        row.kind == "trial_reminder" and row.status == "accepted" and row.attempts == 1 for row in rows
+    )
+
+
+def test_trial_reminders_do_not_retry_rate_limit_or_catch_up(client, db, monkeypatch):
+    from datetime import datetime, timedelta
+
+    user_id = opt_in(client)
+    user = db.get(User, user_id)
+    configure_trial(monkeypatch)
+    enable_trial_checkins(client)
+    clock = [datetime.fromisoformat("2026-12-17T08:00:00+05:30")]
+    monkeypatch.setattr(services, "now", lambda: clock[0])
+    send = Mock(
+        side_effect=httpx.HTTPStatusError(
+            "rate limit", request=httpx.Request("POST", "https://example.com"), response=httpx.Response(429)
+        )
+    )
+    monkeypatch.setattr(services, "whatsapp", send)
+    services.schedule_notifications(db, user)
+    services.dispatch(db)
+    assert db.scalar(select(Notification)).status == "failed"
+    services.schedule_notifications(db, user)
+    services.dispatch(db)
+    assert send.call_count == 1
+    clock[0] += timedelta(hours=12)
+    services.schedule_notifications(db, user)
+    clock[0] += timedelta(hours=2)
+    services.dispatch(db)
+    assert send.call_count == 1
+    assert db.scalar(select(Notification).where(Notification.dedupe_key.endswith(":20"))).status == "canceled"
+
+
+def test_trial_reminder_consent_reset_on_recipient_change_and_optout(client, db, monkeypatch):
+    from datetime import datetime
+
+    user_id = opt_in(client)
+    user = db.get(User, user_id)
+    configure_trial(monkeypatch)
+    enable_trial_checkins(client)
+    monkeypatch.setattr(services, "now", lambda: datetime.fromisoformat("2026-12-17T08:00:00+05:30"))
+    services.schedule_notifications(db, user)
+    row = db.scalar(select(Notification))
+    assert row.status == "pending"
+    prefs = client.get("/api/me").json()["preferences"]
+    result = client.put("/api/preferences", json=prefs | {"whatsapp_number": "+919876543211"})
+    assert result.status_code == 200 and not result.json()["whatsapp_trial_reminders_enabled"]
+    assert row.status == "canceled"
+    enable_trial_checkins(client)
+    prefs = client.get("/api/me").json()["preferences"]
+    result = client.put("/api/preferences", json=prefs | {"whatsapp_enabled": False})
+    assert result.status_code == 200 and not result.json()["whatsapp_trial_reminders_enabled"]
+
+
+def test_trial_reminder_cap_is_shared_across_installation_and_schedule_changes(client, db, monkeypatch):
+    from datetime import datetime, timedelta
+
+    first = db.get(User, opt_in(client))
+    configure_trial(monkeypatch)
+    enable_trial_checkins(client)
+    client.post("/api/auth/demo")
+    second = db.get(User, opt_in(client))
+    enable_trial_checkins(client)
+    clock = [datetime.fromisoformat("2026-12-17T08:00:00+05:30")]
+    monkeypatch.setattr(services, "now", lambda: clock[0])
+    sender = Mock(return_value=MESSAGE)
+    monkeypatch.setattr(services, "whatsapp", sender)
+    services.schedule_notifications(db, first)
+    services.schedule_notifications(db, second)
+    services.dispatch(db)
+    assert sender.call_count == 1
+    # Moving the preference hour during the next 12h cannot bypass the cap.
+    clock[0] += timedelta(hours=1)
+    second.preferences = second.preferences | {"daily_hour": 9}
+    db.commit()
+    services.schedule_notifications(db, second)
+    services.dispatch(db)
+    assert sender.call_count == 1
+
+
+def test_trial_reminders_require_configuration_and_cannot_send_in_production(client, db, monkeypatch):
+    opt_in(client)
+    configure(monkeypatch, twilio_trial_mode=True, twilio_sandbox_mode=False, twilio_trial_template_sid="")
+    prefs = client.get("/api/me").json()["preferences"]
+    assert (
+        client.put("/api/preferences", json=prefs | {"whatsapp_trial_reminders_enabled": True}).status_code
+        == 422
+    )
+    configure(
+        monkeypatch,
+        twilio_sandbox_mode=False,
+        twilio_daily_template_sid=DAILY,
+        twilio_alert_template_sid=ALERT,
+    )
+    with pytest.raises(ValueError, match="Trial reminders require trial mode"):
+        whatsapp.send_message(NUMBER, "sample", "trial_reminder")
