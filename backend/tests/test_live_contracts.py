@@ -64,7 +64,9 @@ def test_gemini_structured_contract_and_untrusted_content(client, db, monkeypatc
     )
     assert result.score == 42
     call = provider.__enter__.return_value.models.generate_content.call_args.kwargs
-    assert call["config"].response_schema is Analysis
+    assert call["config"].response_json_schema["type"] == "object"
+    assert "score" in call["config"].response_json_schema["required"]
+    assert "maximum" not in call["config"].response_json_schema["properties"]["score"]
     assert "untrusted" in call["config"].system_instruction
     assert "untrusted_content" in json.loads(call["contents"])
     provider.__enter__.return_value.models.generate_content.return_value.text = '{"score":999}'

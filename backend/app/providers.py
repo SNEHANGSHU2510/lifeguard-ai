@@ -60,7 +60,7 @@ class Google:
         )
 
     def message_ids(self, history_id=None):
-        ids, page, cursor = set(), None, history_id
+        ids, page, cursor = {}, None, history_id
         while True:
             if history_id:
                 params = {"startHistoryId": history_id, "historyTypes": "messageAdded", "maxResults": 100}
@@ -77,12 +77,12 @@ class Google:
             if history_id:
                 cursor = data.get("historyId", cursor)
                 for entry in data.get("history", []):
-                    ids.update(m["message"]["id"] for m in entry.get("messagesAdded", []))
+                    ids.update((m["message"]["id"], None) for m in entry.get("messagesAdded", []))
             else:
-                ids.update(m["id"] for m in data.get("messages", []))
+                ids.update((m["id"], None) for m in data.get("messages", []))
             page = data.get("nextPageToken")
             if not page:
-                return sorted(ids), cursor
+                return list(ids), cursor
 
     def messages(self, history_id):
         # Capture high-water mark before the full scan, so concurrent arrivals are not skipped.

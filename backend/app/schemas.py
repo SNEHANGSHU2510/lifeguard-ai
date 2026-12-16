@@ -5,6 +5,48 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field, field_validator
 
 
+def provider_schema(model: type[BaseModel]) -> dict:
+    """Use a small generation grammar; enforce all constraints locally afterward.
+
+    Gemini can reject valid JSON schemas when string/array bounds and date-time
+    matchers make its constrained decoder too complex. Keep types, object shape,
+    required fields, nullability and enums for generation, then validate the
+    complete original Pydantic model before any database write.
+    """
+    unsupported = {
+        "title",
+        "default",
+        "format",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "pattern",
+        "multipleOf",
+    }
+
+    def simplify(value):
+        if isinstance(value, dict):
+            return {
+                key: (
+                    {name: simplify(schema) for name, schema in child.items()}
+                    if key in {"properties", "$defs", "definitions"}
+                    else simplify(child)
+                )
+                for key, child in value.items()
+                if key not in unsupported
+            }
+        if isinstance(value, list):
+            return [simplify(child) for child in value]
+        return value
+
+    return simplify(model.model_json_schema())
+
+
 class Extraction(BaseModel):
     key: str = Field(min_length=1, max_length=200)
     kind: Literal["responsibility", "commitment"]

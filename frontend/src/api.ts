@@ -6,6 +6,19 @@ export type Preferences = {
   critical_alerts: boolean;
   deadline_reminders: boolean;
 };
+export type SyncStatus = {
+  synced_at: string | null;
+  error: string | null;
+  email_count: number;
+  progress: {
+    status: string;
+    stage: string;
+    processed: number;
+    total: number;
+    remaining: number;
+    fetched?: number;
+  };
+};
 export type User = {
   id: string;
   name: string;

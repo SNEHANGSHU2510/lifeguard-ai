@@ -1,6 +1,7 @@
 import logging
 import threading
-from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -18,6 +19,75 @@ log = logging.getLogger(__name__)
 # One API process is supported. Deployment docs prohibit multiple scheduler workers.
 sync_lock = threading.Lock()
 dispatch_lock = threading.Lock()
+progress_lock = threading.Lock()
+sync_progress = {}
+sync_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lifeguard-sync")
+
+
+def set_progress(user_id, **changes):
+    with progress_lock:
+        sync_progress[user_id] = sync_progress.get(user_id, {}) | changes
+
+
+def get_sync_progress(user_id):
+    with progress_lock:
+        return {"status": "idle", "stage": "idle", "processed": 0, "total": 0, "remaining": 0} | dict(
+            sync_progress.get(user_id, {})
+        )
+
+
+def start_sync(user_id):
+    with progress_lock:
+        if sync_progress.get(user_id, {}).get("status") in {"queued", "running"}:
+            return False
+        sync_progress[user_id] = {
+            "status": "queued",
+            "stage": "queued",
+            "processed": 0,
+            "total": 0,
+            "remaining": 0,
+            "started_at": now().isoformat(),
+        }
+    try:
+        sync_executor.submit(run_sync_job, user_id)
+    except RuntimeError:
+        set_progress(user_id, status="failed", stage="failed")
+        raise
+    return True
+
+
+def run_sync_job(user_id):
+    try:
+        with SessionLocal() as db:
+            user = db.get(User, user_id)
+            if not user:
+                set_progress(user_id, status="idle", stage="idle")
+                return
+            sync_user(db, user)
+    except Exception:
+        set_progress(user_id, status="failed", finished_at=now().isoformat())
+        log.warning("Background sync failed for user %s", user_id)
+
+
+def safe_sync_error(exc, stage):
+    status = getattr(exc, "code", None)
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+    if stage == "analyzing":
+        if status == 429:
+            return "Gemini quota or rate limit reached. Check your AI Studio quota/billing, then retry sync. Already analyzed emails are saved."
+        if status in {401, 403}:
+            return "Gemini rejected access. Check GEMINI_API_KEY and project permissions."
+        if status == 404:
+            return "The configured Gemini model is unavailable. Check GEMINI_MODEL for your project."
+        if status == 400:
+            return "Gemini rejected the analysis request. Check model compatibility and configuration."
+        return "Gemini analysis failed or timed out. Retry sync; already analyzed emails are saved."
+    if stage == "saving":
+        return "Could not save the analysis to the database. Check the database connection and migrations, then retry sync."
+    if status in {401, 403}:
+        return "Gmail access was rejected. Enable Gmail API and reconnect Google with Gmail permission."
+    return "Gmail retrieval failed or timed out. Retry sync; your last completed checkpoint is preserved."
 
 
 def enqueue(db, user, key, kind, body):
@@ -46,6 +116,7 @@ def ingest(db, user, message):
         message["sender"],
         message["direction"],
     )
+    set_progress(user.id, stage="saving")
     score = adjusted_score(db, user, message["sender"], result.score)
     data = result.model_dump(mode="json") | {
         "base_score": result.score,
@@ -73,11 +144,31 @@ def sync_user(db, user):
     if settings().demo_mode:
         user.synced_at = now()
         db.commit()
+        set_progress(
+            user.id,
+            status="completed",
+            stage="completed",
+            processed=0,
+            total=0,
+            remaining=0,
+            finished_at=now().isoformat(),
+        )
         return 0
     with sync_lock:
         try:
             # A queued request must use the checkpoint committed by the previous sync.
             db.refresh(user)
+            user.sync_error = None
+            db.commit()
+            set_progress(
+                user.id,
+                status="running",
+                stage="listing",
+                processed=0,
+                total=0,
+                remaining=0,
+                started_at=now().isoformat(),
+            )
             google = Google(db, user)
             ids, cursor = google.messages(user.history_id)
             if user.history_id:
@@ -86,16 +177,20 @@ def sync_user(db, user):
                 recent_ids, _ = google.message_ids()
                 ids = list(dict.fromkeys(recent_ids + ids))
             count = 0
+            existing = set(db.scalars(select(Email.provider_id).where(Email.user_id == user.id)).all())
+            pending_ids = [message_id for message_id in ids if message_id not in existing]
+            batch_ids = pending_ids[: settings().sync_batch_size]
+            remaining = len(pending_ids) - len(batch_ids)
+            set_progress(user.id, stage="fetching", total=len(batch_ids), remaining=remaining, fetched=0)
+            db.commit()
             messages = []
-            for message_id in ids:
-                if not db.scalar(
-                    select(Email.id).where(Email.user_id == user.id, Email.provider_id == message_id)
-                ):
-                    try:
-                        messages.append(google.message(message_id))
-                    except httpx.HTTPStatusError as exc:
-                        if exc.response.status_code != 404:
-                            raise
+            for index, message_id in enumerate(batch_ids):
+                try:
+                    messages.append(google.message(message_id))
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code != 404:
+                        raise
+                set_progress(user.id, fetched=index + 1)
             # Prioritize recently active threads while preserving the order of
             # promises and completion evidence within each thread.
             threads = {}
@@ -106,17 +201,36 @@ def sync_user(db, user):
             )
             for group in ordered_threads:
                 for message in sorted(group, key=lambda m: m["received_at"]):
+                    set_progress(user.id, stage="analyzing")
                     count += ingest(db, user, message)
+                    set_progress(user.id, processed=count)
             if count:
                 user.daily_plan = {}
-            user.history_id, user.synced_at, user.sync_error = cursor, now(), None
+            # Never checkpoint past messages left for another batch.
+            if not remaining:
+                user.history_id = cursor
+            user.synced_at, user.sync_error = now(), None
             db.commit()
+            set_progress(
+                user.id,
+                status="partial" if remaining else "completed",
+                stage="completed",
+                remaining=remaining,
+                finished_at=now().isoformat(),
+            )
             return count
-        except Exception:
+        except Exception as exc:
+            stage = get_sync_progress(user.id).get("stage", "listing")
             db.rollback()
-            user.sync_error = "Sync failed; check provider configuration and reconnect if access was revoked."
+            user.sync_error = safe_sync_error(exc, stage)
             db.commit()
-            log.warning("Sync failed for user %s; private provider response omitted", user.id)
+            set_progress(user.id, status="failed", stage=stage, finished_at=now().isoformat())
+            log.warning(
+                "Sync failed for user %s at %s (%s); private details omitted",
+                user.id,
+                stage,
+                type(exc).__name__,
+            )
             raise
 
 
@@ -190,7 +304,12 @@ def tick():
                     not user.synced_at
                     or now() - utc(user.synced_at) >= timedelta(minutes=settings().sync_interval_minutes)
                 ):
-                    sync_user(db, user)
+                    progress = get_sync_progress(user.id)
+                    attempted = progress.get("finished_at") or progress.get("started_at")
+                    if not attempted or now() - datetime.fromisoformat(attempted) >= timedelta(
+                        minutes=settings().sync_interval_minutes
+                    ):
+                        start_sync(user.id)
                 schedule_notifications(db, user)
             except Exception:
                 db.rollback()

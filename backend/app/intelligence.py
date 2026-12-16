@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import Email, Item, now
-from .schemas import Analysis, Extraction
+from .schemas import Analysis, Extraction, provider_schema
 from .security import utc
 
 
@@ -81,7 +81,9 @@ def analyze(db, user, subject, body, thread_id, sender, direction):
     }
     with genai.Client(
         api_key=settings().gemini_api_key,
-        http_options=types.HttpOptions(timeout=60000, retry_options=types.HttpRetryOptions(attempts=4)),
+        http_options=types.HttpOptions(
+            timeout=30000, retry_options=types.HttpRetryOptions(attempts=2, initial_delay=1, max_delay=3)
+        ),
     ) as client:
         response = client.models.generate_content(
             model=settings().gemini_model,
@@ -98,7 +100,7 @@ def analyze(db, user, subject, body, thread_id, sender, direction):
                     "distinguish intent from completed action. Include deadline updates when changed. Do not duplicate existing items."
                 ),
                 response_mime_type="application/json",
-                response_schema=Analysis,
+                response_json_schema=provider_schema(Analysis),
                 temperature=0.1,
             ),
         )

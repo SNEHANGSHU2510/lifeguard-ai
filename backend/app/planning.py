@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from .config import settings
 from .db import now
 from .intelligence import ranked_plan
+from .schemas import provider_schema
 
 
 class Step(BaseModel):
@@ -54,7 +55,7 @@ def daily_plan(db, user, items, force=False):
                         "Only reference supplied task IDs. Give a concise actionable reason for each choice."
                     ),
                     response_mime_type="application/json",
-                    response_schema=Plan,
+                    response_json_schema=provider_schema(Plan),
                     temperature=0.2,
                 ),
             )

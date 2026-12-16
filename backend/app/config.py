@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_whatsapp_from: str = ""
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     sync_interval_minutes: int = 5
     sync_recent_days: int = Field(default=30, ge=1, le=365)
+    sync_batch_size: int = Field(default=10, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_live(self):

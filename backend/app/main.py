@@ -17,7 +17,7 @@ from .planning import daily_plan
 from .providers import Google
 from .schemas import Approval, Feedback, ItemPatch, Preferences, category
 from .security import current_user, utc
-from .services import dispatch, schedule_notifications, sync_user, tick
+from .services import dispatch, get_sync_progress, schedule_notifications, start_sync, tick
 
 if settings().live_setup_errors():
     raise RuntimeError("Live configuration is incomplete. Use app.launcher:create_app for setup status.")
@@ -203,9 +203,10 @@ def dashboard(user=Depends(current_user), db=Depends(get_db)):
     }
 
 
-@app.post("/api/sync")
+@app.post("/api/sync", status_code=202)
 def sync(user=Depends(current_user), db=Depends(get_db)):
-    return {"processed": sync_user(db, user), "demo": settings().demo_mode}
+    started = start_sync(user.id)
+    return {"started": started, "status": "queued" if started else "running", "demo": settings().demo_mode}
 
 
 @app.get("/api/sync/status")
@@ -214,6 +215,7 @@ def sync_status(user=Depends(current_user), db=Depends(get_db)):
         "synced_at": utc(user.synced_at).isoformat() if user.synced_at else None,
         "error": user.sync_error,
         "email_count": db.scalar(select(func.count()).select_from(Email).where(Email.user_id == user.id)),
+        "progress": get_sync_progress(user.id),
     }
 
 

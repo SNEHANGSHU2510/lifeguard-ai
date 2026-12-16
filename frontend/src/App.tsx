@@ -47,6 +47,7 @@ import {
   type Item,
   type Preferences,
   type User,
+  type SyncStatus,
 } from "./api";
 
 const nav = [
@@ -100,6 +101,11 @@ export default function App() {
     [feedback, setFeedback] = useState(50);
   const upload = useRef<HTMLInputElement>(null);
   const [missingConfig, setMissingConfig] = useState<string[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [syncStarting, setSyncStarting] = useState(false);
+  const syncActive =
+    syncStarting ||
+    ["queued", "running"].includes(syncStatus?.progress.status || "");
   const refreshContext = useRef({ page, busy });
   refreshContext.current = { page, busy };
   const zone = user?.preferences.timezone || "Asia/Kolkata";
@@ -183,14 +189,11 @@ export default function App() {
     let inFlight = false;
     let previous = "";
     const checkSync = async () => {
-      if (inFlight || refreshContext.current.busy) return;
+      if (inFlight) return;
       inFlight = true;
       try {
-        const status = await api<{
-          synced_at: string | null;
-          error: string | null;
-          email_count: number;
-        }>("/sync/status");
+        const status = await api<SyncStatus>("/sync/status");
+        if (!stopped) setSyncStatus(status);
         const signature = JSON.stringify(status);
         if (signature !== previous) {
           const [updatedUser, updatedData] = await Promise.all([
@@ -210,7 +213,7 @@ export default function App() {
       }
     };
     void checkSync();
-    const timer = window.setInterval(checkSync, 10000);
+    const timer = window.setInterval(checkSync, 3000);
     return () => {
       stopped = true;
       window.clearInterval(timer);
@@ -246,6 +249,18 @@ export default function App() {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+  async function syncInbox() {
+    setSyncStarting(true);
+    setError("");
+    try {
+      await api("/sync", "POST");
+      setSyncStatus(await api<SyncStatus>("/sync/status"));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSyncStarting(false);
     }
   }
   function go(name: string) {
@@ -679,20 +694,51 @@ export default function App() {
             </div>
             <button
               className="secondary"
-              disabled={busy}
-              onClick={() =>
-                act(
-                  () => api("/sync", "POST"),
-                  user.demo
-                    ? "Demo inbox refreshed. Live sync requires Google credentials."
-                    : "Inbox synchronized.",
-                )
-              }
+              disabled={syncActive}
+              onClick={syncInbox}
             >
-              <RefreshCw size={15} className={busy ? "spin" : ""} />
-              Sync inbox
+              <RefreshCw size={15} className={syncActive ? "spin" : ""} />
+              {syncActive ? "Syncing…" : "Sync inbox"}
             </button>
           </div>
+          {!user.demo && (
+            <div className="demo-strip" role="status" aria-live="polite">
+              {syncActive ? (
+                <span>
+                  <LoaderCircle size={14} className="spin" />{" "}
+                  {syncStatus?.progress.stage === "listing"
+                    ? "Finding recent emails…"
+                    : syncStatus?.progress.stage === "fetching"
+                      ? `Downloading ${syncStatus.progress.fetched || 0} of ${syncStatus.progress.total} emails…`
+                      : syncStatus?.progress.stage === "analyzing" ||
+                          syncStatus?.progress.stage === "saving"
+                        ? `Analyzing emails: ${syncStatus.progress.processed} of ${syncStatus.progress.total} saved. New results appear as they finish.`
+                        : "Sync queued…"}
+                </span>
+              ) : syncStatus?.error ? (
+                <span>
+                  Sync needs attention. See the error below; your saved results
+                  are preserved.
+                </span>
+              ) : syncStatus?.progress.status === "partial" ? (
+                <span>
+                  {syncStatus.progress.processed} emails analyzed in this batch.{" "}
+                  {syncStatus.progress.remaining} remain; the next scheduled
+                  sync will continue.
+                </span>
+              ) : !user.synced_at ? (
+                <span>
+                  Your first inbox sync has not completed. Click Sync inbox to
+                  start.
+                </span>
+              ) : (
+                <span>
+                  Last synced: {date(user.synced_at)} · {data.stats.emails}{" "}
+                  emails analyzed.
+                </span>
+              )}
+            </div>
+          )}
           {user.demo && (
             <div className="demo-strip">
               <span>
@@ -814,7 +860,11 @@ export default function App() {
                           </button>
                         ))
                       ) : (
-                        <Empty>All caught up. Your next step can wait.</Empty>
+                        <Empty>
+                          {!user.demo && !user.synced_at
+                            ? "Your action plan will appear after emails are analyzed."
+                            : "No pending actions found in your analyzed emails."}
+                        </Empty>
                       )}
                     </div>
                     <div className="plan-footer">
@@ -874,7 +924,7 @@ export default function App() {
                       className="focus-ring"
                       style={
                         {
-                          "--progress": `${data.items.length ? (data.stats.completed / data.items.length) * 100 : 100}%`,
+                          "--progress": `${data.items.length ? (data.stats.completed / data.items.length) * 100 : 0}%`,
                         } as React.CSSProperties
                       }
                     >
@@ -885,10 +935,12 @@ export default function App() {
                                 (data.stats.completed / data.items.length) *
                                   100,
                               )
-                            : 100}
-                          <span>%</span>
+                            : "—"}
+                          {data.items.length > 0 && <span>%</span>}
                         </strong>
-                        <small>completed</small>
+                        <small>
+                          {data.items.length ? "completed" : "No tasks yet"}
+                        </small>
                       </div>
                     </div>
                     <h3>One step at a time.</h3>
