@@ -72,14 +72,35 @@ If your bot is blocked or the token changes to a different bot, disconnect/recon
 
 ## 3. WhatsApp (Twilio)
 
-### A. Sandbox test setup (not a permanent free service)
+### A. New Twilio trial (Try out WhatsApp; manual connection tests)
+
+1. In Twilio Console, select **Try out WhatsApp**, verify your phone and send the join message shown in the console.
+2. Select a preset template and click **Send message**. Open the **API** tab and copy the sender and the template's `content_sid` (starts HX). Use only values for your own Twilio account. The [trial API documentation](https://www.twilio.com/docs/usage/trials/try-out-whatsapp) specifies the supported request fields.
+3. Set these entries in the existing repository-root local `.env`:
+
+   ```dotenv
+   TWILIO_TRIAL_MODE=true
+   TWILIO_TRIAL_TEMPLATE_SID=your_trial_HX_template_sid
+   TWILIO_SANDBOX_MODE=false
+   TWILIO_ACCOUNT_SID=your_actual_account_sid
+   TWILIO_AUTH_TOKEN=your_actual_auth_token
+   TWILIO_WHATSAPP_FROM=whatsapp:+your_trial_sender
+   ```
+
+   Leave your other settings intact. Set `DEMO_MODE=false` to allow live tests. Keep credentials local and never commit them.
+4. Restart the backend. In Settings, save your verified, joined phone number and turn on **Enable WhatsApp test messages**. Click **Send test WhatsApp**, then verify receipt on the phone and check Notifications for delivery status.
+
+**Limitation:** The new trial does not permit custom message bodies or template variables. A test delivers the selected Twilio preset (which may contain sample appointment information). To prevent misleading messages and conserve the limited trial quota, LifeGuard pauses automatic WhatsApp alerts and reports in this mode, including any previously pending automatic WhatsApp submissions. Telegram remains independent. Quotas and trial expiry are controlled by Twilio. Before switching to production, turn off the WhatsApp opt-in, then configure real approved templates, review costs and opt in again if desired.
+
+### B. Legacy Sandbox test setup (not a permanent free service)
 
 1. Sign in to [Twilio Console](https://console.twilio.com/). Copy the Account SID (starts `AC`) and Auth Token from your account dashboard.
-2. In the legacy console, open **Messaging → Try it out → Send a WhatsApp message**, activate the WhatsApp Sandbox, and accept its terms. Newer trial accounts may have **Try out WhatsApp** instead; confirm whether free-form sandbox messages are supported for your account/country.
+2. In the legacy console, open **Messaging → Try it out → Send a WhatsApp message**, activate the WhatsApp Sandbox, and accept its terms. If you only have the new **Try out WhatsApp** trial, follow section A instead.
 3. From your own WhatsApp phone, send the *exact* join message displayed in the Console (or scan its QR code). The legacy shared sandbox commonly uses `+14155238886`; use the sender shown by your console. Send a message to the sandbox to open an active 24-hour chat window.
 4. Fill these values in your local `.env` (leave your Telegram and other settings intact):
 
    ```dotenv
+   TWILIO_TRIAL_MODE=false
    TWILIO_SANDBOX_MODE=true
    TWILIO_ACCOUNT_SID=your_actual_account_sid
    TWILIO_AUTH_TOKEN=your_actual_auth_token
@@ -93,13 +114,14 @@ If your bot is blocked or the token changes to a different bot, disconnect/recon
 6. Sign in to LifeGuard. In **Settings & integrations → Notification preferences**, enter your own opted-in mobile number in international format (India: `+91` followed by your ten-digit number). Enable WhatsApp and save. Do not enter another person's number without their consent.
 7. Open **WhatsApp connection** and select **Send test WhatsApp**. Check your phone. The Notifications page tracks Twilio's status; **Check WhatsApp delivery** refreshes eligible records. Twilio's Messaging Logs are also useful for troubleshooting.
 
-### B. Production (scheduled WhatsApp reports)
+### C. Production (scheduled WhatsApp reports)
 
 1. Register an approved WhatsApp Business sender in Twilio and obtain recipient consent. Review the ongoing messaging cost before enabling production notifications.
 2. Create daily and alert templates with Twilio's [Content Template Builder](https://www.twilio.com/docs/whatsapp/tutorial/send-whatsapp-notification-messages-templates). Both must accept one `{{1}}` text variable. Submit the real templates for approval. An example proposal is `LifeGuard AI notification: {{1}}. Open LifeGuard AI for details.` It is **not** pre-approved. Keep static text short and verify category/length limits. LifeGuard uses the alert template for connection tests.
 3. Copy their approved Content SIDs (start `HX`) and update .env:
 
    ```dotenv
+   TWILIO_TRIAL_MODE=false
    TWILIO_SANDBOX_MODE=false
    TWILIO_ACCOUNT_SID=your_actual_account_sid
    TWILIO_AUTH_TOKEN=your_actual_auth_token
@@ -121,7 +143,7 @@ In **Settings & integrations → Notification preferences**:
 | Both | On | On |
 | No external alerts | Off | Off |
 
-Click **Save preferences** after changing the toggles. Set your time zone (e.g. `Asia/Kolkata`), daily report hour (0–23), and critical/deadline reminder toggles. The scheduler checks each minute; existing critical email detection queues alerts during ingestion. Each enabled provider gets its own deduplicated outbox record for the same event. An error on one provider does not block the other's submission. Disabling a channel cancels its pending records without affecting the other channel; past history remains. A previously canceled event is not silently replayed when a channel is re-enabled.
+The new Twilio trial is test-only, regardless of the saved WhatsApp toggle. Click **Save preferences** after changing the toggles. Set your time zone (e.g. `Asia/Kolkata`), daily report hour (0–23), and critical/deadline reminder toggles. The scheduler checks each minute; existing critical email detection queues alerts during ingestion. Each enabled provider gets its own deduplicated outbox record for the same event. An error on one provider does not block the other's submission. Disabling a channel cancels its pending records without affecting the other channel; past history remains. A previously canceled event is not silently replayed when a channel is re-enabled.
 
 To demonstrate without external messages, use `DEMO_MODE=true` in a separate demo configuration and select **Simulate Telegram connection**, save **Enable Telegram notifications**, and optionally enable a synthetic WhatsApp number. Send the simulated tests and choose **Run demo schedule** in Notifications. No provider calls will be made. Switch back to your separate live configuration when ready.
 
