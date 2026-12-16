@@ -106,6 +106,16 @@ export type CalendarData = {
   conflicts: { first: string; second: string }[];
   demo: boolean;
 };
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
@@ -125,7 +135,8 @@ export async function api<T>(
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(
+    throw new ApiError(
+      response.status,
       typeof data.detail === "string"
         ? data.detail
         : `Request failed (${response.status}). Check your input and try again.`,
