@@ -26,10 +26,20 @@ test("professional sign-in supports themes, mobile and Google navigation", async
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Welcome to a clearer day." }),
+    page.getByRole("heading", { name: "Life moves fast. Find your clarity." }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Continue with Google" }),
+  ).toBeVisible();
+  await expect(page.locator(".hero-logo")).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.locator(".hero-logo")).toHaveCSS(
+    "animation-name",
+    "shield-enter, shield-float",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(
+    page.getByText("Designed & developed by Snehangshu De."),
   ).toBeVisible();
   await page.screenshot({
     path: "test-results/signin-light.png",

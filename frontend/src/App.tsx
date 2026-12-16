@@ -38,6 +38,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import HeroLogin, { Copyright } from "./HeroLogin";
 const ActivityChart = lazy(() => import("./ActivityChart"));
 import {
   api,
@@ -394,175 +395,21 @@ export default function App() {
 
   if (!user || !data)
     return (
-      <div className="signin">
-        <header className="signin-header">
-          <a className="signin-brand" href="/" aria-label="LifeGuard AI home">
-            <span className="brand-symbol">
-              <img
-                className="lifeguard-mark"
-                src="/brand/lifeguard-3d.png"
-                alt=""
-                width="64"
-                height="64"
-              />
-            </span>
-            <span>
-              LifeGuard <span className="brand-ai">AI</span>
-            </span>
-          </a>
-          <button
-            className="icon-button"
-            aria-label="Toggle dark mode"
-            aria-pressed={dark}
-            title={dark ? "Switch to day mode" : "Switch to night mode"}
-            onClick={toggleTheme}
-          >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-        </header>
-        <main className="signin-layout">
-          <section
-            className="signin-story"
-            aria-labelledby="signin-story-title"
-          >
-            <div className="signin-kicker">
-              <span /> A little more headspace.
-            </div>
-            <h1 id="signin-story-title">
-              Less to remember.
-              <br />
-              <em>
-                More room
-                <br />
-                {" to live."}
-              </em>
-            </h1>
-            <p>
-              Your emails, responsibilities and promises.
-              <br className="desktop-break" /> Together, in one considered
-              workspace.
-            </p>
-            <div className="signin-features">
-              <div>
-                <Inbox size={19} />
-                <span>
-                  <strong>Find what matters.</strong>
-                  <small>Bring important emails into focus.</small>
-                </span>
-              </div>
-              <div>
-                <ListTodo size={19} />
-                <span>
-                  <strong>Know your next step.</strong>
-                  <small>Turn conversations into clear responsibilities.</small>
-                </span>
-              </div>
-              <div>
-                <Link2 size={19} />
-                <span>
-                  <strong>Keep your word.</strong>
-                  <small>Give commitments the attention they deserve.</small>
-                </span>
-              </div>
-            </div>
-            <span className="signin-story-footer">
-              PERSONAL INTELLIGENCE. EVERYDAY CLARITY.
-            </span>
-          </section>
-          <section className="signin-entry" aria-labelledby="signin-title">
-            <div className="signin-form">
-              <div className="signin-entry-icon">
-                <img
-                  className="lifeguard-mark"
-                  src="/brand/lifeguard-3d.png"
-                  alt=""
-                  width="64"
-                  height="64"
-                />
-              </div>
-              <span className="signin-overline">YOUR PERSONAL WORKSPACE</span>
-              <h2 id="signin-title">
-                Welcome to
-                <br />a clearer day.
-              </h2>
-              <p className="signin-description">
-                Connect your Google account to bring your priorities into view.
-              </p>
-              {error && (
-                <div role="alert" className="error">
-                  {error}
-                </div>
-              )}
-              <button
-                className="signin-google"
-                disabled={busy}
-                onClick={() =>
-                  demo
-                    ? act(
-                        () => api("/auth/demo", "POST"),
-                        "Your demo workspace is ready.",
-                      )
-                    : window.location.assign("/api/auth/google")
-                }
-              >
-                {busy ? (
-                  <LoaderCircle className="spin" size={20} />
-                ) : demo ? (
-                  <ArrowRight size={20} />
-                ) : (
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fill="#4285F4"
-                      d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.81-1.76-5.6-4.13H3.06v2.59A10 10 0 0 0 12 22Z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M6.4 13.91a6 6 0 0 1 0-3.82V7.5H3.06a10 10 0 0 0 0 9l3.34-2.59Z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.96c1.47 0 2.79.51 3.83 1.51l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.94 5.5l3.34 2.59C7.19 7.72 9.4 5.96 12 5.96Z"
-                    />
-                  </svg>
-                )}
-                {demo ? "Explore the live demo" : "Continue with Google"}
-              </button>
-              <p className="signin-account-note">
-                {demo
-                  ? "Sample data. No external actions are performed."
-                  : "Use the Google account you want to organize."}
-              </p>
-              <div className="signin-permissions">
-                <ShieldCheck size={17} />
-                <div>
-                  <strong>Connected, with your control.</strong>
-                  <p>
-                    Email access is read-only. Calendar events are created only
-                    after your approval.
-                  </p>
-                </div>
-              </div>
-              <p className="signin-consent">
-                You can review the requested permissions on Google before
-                continuing.
-              </p>
-            </div>
-          </section>
-        </main>
-        <footer className="signin-footer">
-          <span>LifeGuard AI</span>
-          <span>A calmer way to stay on top of your day.</span>
-        </footer>
-      </div>
+      <HeroLogin
+        dark={dark}
+        toggleTheme={toggleTheme}
+        busy={busy}
+        demo={demo}
+        error={error}
+        onSignIn={() =>
+          demo
+            ? void act(
+                () => api("/auth/demo", "POST"),
+                "Your demo workspace is ready.",
+              )
+            : window.location.assign("/api/auth/google")
+        }
+      />
     );
 
   const title =
@@ -845,7 +692,7 @@ export default function App() {
             <span className="tiny-avatar">{user.name[0]}</span>
           </div>
         </header>
-        <div className="content" key={page}>
+        <div className="content" data-page={page} key={page}>
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -857,7 +704,21 @@ export default function App() {
               <p>
                 {page === "Overview"
                   ? `Welcome back, ${user.name.split(" ")[0]}. Here’s what deserves your attention.`
-                  : "Your life. Your priorities. Nothing forgotten."}
+                  : (
+                      {
+                        "Intelligent inbox": "Less noise. More perspective.",
+                        Responsibilities:
+                          "Give every next step a place to land.",
+                        PromiseKeeper:
+                          "Good intentions deserve follow-through.",
+                        Calendar: "A little breathing room for your day.",
+                        Documents: "Find the actions inside the information.",
+                        Notifications:
+                          "Stay informed, without the distraction.",
+                        Analytics: "Understand the shape of your workload.",
+                        Settings: "Thoughtful defaults. Personal choices.",
+                      } as Record<string, string>
+                    )[page]}
               </p>
             </div>
             <button
@@ -932,6 +793,67 @@ export default function App() {
             </div>
           )}
           {user.sync_error && <div className="error">{user.sync_error}</div>}
+
+          {page !== "Overview" && (
+            <section className="page-insight" aria-label="Page summary">
+              <span className="insight-symbol">
+                {page === "Calendar" ? (
+                  <CalendarDays />
+                ) : page === "Documents" ? (
+                  <FileText />
+                ) : page === "Notifications" ? (
+                  <Bell />
+                ) : page === "Settings" ? (
+                  <Settings2 />
+                ) : page === "Analytics" ? (
+                  <Activity />
+                ) : page === "PromiseKeeper" ? (
+                  <Link2 />
+                ) : page === "Responsibilities" ? (
+                  <ListTodo />
+                ) : (
+                  <Inbox />
+                )}
+              </span>
+              <div>
+                <strong>
+                  {
+                    (
+                      {
+                        "Intelligent inbox": "A considered view of your inbox",
+                        Responsibilities: "From intention to completion",
+                        PromiseKeeper: "Keep the small things that build trust",
+                        Calendar: "Make time with intention",
+                        Documents: "From information to action",
+                        Notifications: "The updates that keep you on track",
+                        Analytics: "Perspective, grounded in your data",
+                        Settings: "A workspace that works your way",
+                      } as Record<string, string>
+                    )[page]
+                  }
+                </strong>
+                <p>
+                  {
+                    (
+                      {
+                        "Intelligent inbox": `${data.emails.length} analyzed messages. Search or filter to find what matters.`,
+                        Responsibilities: `${data.items.filter((i) => i.kind === "responsibility" && i.status !== "completed").length} open responsibilities. Review overdue and uncertain items first.`,
+                        PromiseKeeper: `${data.items.filter((i) => i.kind === "commitment" && i.status !== "completed").length} active promises. Follow-ups remain drafts.`,
+                        Calendar: `${zone} ? Every new calendar event needs your approval.`,
+                        Documents:
+                          "Upload a PDF or text file. Review the extracted actions in your trackers.",
+                        Notifications: `${data.notifications.length} notifications ? Delivery status is shown for each update.`,
+                        Analytics:
+                          "Current workspace totals and seven days of email activity.",
+                        Settings:
+                          "Manage your preferences, connections and stored data.",
+                      } as Record<string, string>
+                    )[page]
+                  }
+                </p>
+              </div>
+            </section>
+          )}
 
           {page === "Overview" && (
             <>
@@ -1238,29 +1160,46 @@ export default function App() {
                     : "Deadlines & next steps"}
                 </Badge>
               </div>
-              <section className="panel">
-                {data.items
-                  .filter(
+              <div className="task-board">
+                {[
+                  { title: "Needs attention", key: "attention" },
+                  { title: "In progress", key: "active" },
+                  { title: "Completed", key: "done" },
+                ].map((column) => {
+                  const items = data.items.filter(
                     (i) =>
                       i.kind ===
                         (page === "PromiseKeeper"
                           ? "commitment"
                           : "responsibility") &&
-                      i.title.toLowerCase().includes(query.toLowerCase()),
-                  )
-                  .map(itemCard)}
-                {!data.items.some(
-                  (i) =>
-                    i.kind ===
-                    (page === "PromiseKeeper"
-                      ? "commitment"
-                      : "responsibility"),
-                ) && (
-                  <Empty>
-                    No items yet. Sync your inbox or upload a document.
-                  </Empty>
-                )}
-              </section>
+                      i.title.toLowerCase().includes(query.toLowerCase()) &&
+                      (column.key === "done"
+                        ? i.status === "completed"
+                        : column.key === "attention"
+                          ? i.status !== "completed" &&
+                            (i.risk === "overdue" ||
+                              i.status === "needs_confirmation")
+                          : i.status !== "completed" &&
+                            i.risk !== "overdue" &&
+                            i.status !== "needs_confirmation"),
+                  );
+                  return (
+                    <section className="panel board-column" key={column.key}>
+                      <div className="section-heading">
+                        <h2>{column.title}</h2>
+                        <Badge>{items.length}</Badge>
+                      </div>
+                      {items.length ? (
+                        items.map(itemCard)
+                      ) : (
+                        <Empty>
+                          {query ? "No matching items." : "Nothing here yet."}
+                        </Empty>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
               <p className="footnote">
                 Risk is estimated from time remaining, not a prediction.
                 Extracted dates and completion evidence should be reviewed.
@@ -1353,7 +1292,7 @@ export default function App() {
           )}
 
           {page === "Documents" && (
-            <>
+            <div className="document-workspace">
               <section className="upload-panel">
                 <span className="upload-icon">
                   <Upload size={28} />
@@ -1396,7 +1335,7 @@ export default function App() {
                   data.emails.filter((e) => e.direction === "document"),
                 )}
               </section>
-            </>
+            </div>
           )}
 
           {page === "Notifications" && (
@@ -1434,7 +1373,13 @@ export default function App() {
                           report
                         </strong>
                         <Badge
-                          tone={n.status === "simulated" ? "amber" : "green"}
+                          tone={
+                            n.status === "failed"
+                              ? "red"
+                              : n.status === "sent"
+                                ? "green"
+                                : "amber"
+                          }
                         >
                           {n.status.replaceAll("_", " ")}
                         </Badge>
@@ -1471,15 +1416,48 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              <section className="panel chart-panel">
-                <div className="section-heading">
-                  <h2>Email activity</h2>
-                  <Badge>Last 7 days · UTC</Badge>
-                </div>
-                <Suspense fallback={<Empty>Loading chart?</Empty>}>
-                  <ActivityChart data={data.activity} />
-                </Suspense>
-              </section>
+              <div className="analytics-layout">
+                <section className="panel chart-panel">
+                  <div className="section-heading">
+                    <h2>Email activity</h2>
+                    <Badge>Last 7 days · UTC</Badge>
+                  </div>
+                  <Suspense fallback={<Empty>Loading chart?</Empty>}>
+                    <ActivityChart data={data.activity} />
+                  </Suspense>
+                </section>
+                <section className="panel distribution-panel">
+                  <div className="section-heading">
+                    <h2>Inbox composition</h2>
+                  </div>
+                  <div className="distribution-list">
+                    {categories
+                      .filter((c) => c !== "All")
+                      .map((c) => {
+                        const count = data.emails.filter(
+                          (e) => e.analysis.category === c,
+                        ).length;
+                        return (
+                          <div key={c}>
+                            <div>
+                              <span>{c}</span>
+                              <strong>{count}</strong>
+                            </div>
+                            <meter
+                              min={0}
+                              max={Math.max(data.emails.length, 1)}
+                              value={count}
+                              aria-label={`${c} emails`}
+                            />
+                          </div>
+                        );
+                      })}
+                  </div>
+                  <p className="footnote padded">
+                    Importance categories assigned during analysis.
+                  </p>
+                </section>
+              </div>
             </>
           )}
 
@@ -1648,7 +1626,7 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              <ShieldCheck size={13} /> Designed for peace of mind.
+              <Copyright />
             </span>
             <span>
               LifeGuard AI <span className="dot">·</span>{" "}

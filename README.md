@@ -390,3 +390,5 @@ With the Windows helper script, logs are in `.runtime/backend-error.log` and `.r
 
 ### Appearance
 Use the moon/sun button in the top bar or sign-in screen to switch day/night mode. Your choice is remembered on this browser; before choosing, LifeGuard follows your device's appearance. The interface uses neutral surfaces, translucent navigation and subtle transitions inspired by [Apple's website](https://www.apple.com/). Reduced-motion preferences disable interface animation. The responsive layout supports mobile navigation through the menu button.
+
+The sign-in screen is now a complete hero page with the custom 3D mark, feature sections and a short setup guide. Raised buttons include pressed feedback; workspace pages share dimensional surfaces and transitions. Responsibilities and PromiseKeeper use three status columns, and Analytics includes an importance breakdown from saved emails. Copyright and author credit appear on the hero and workspace footers: **Snehangshu De**. Motion follows the device accessibility preference.
