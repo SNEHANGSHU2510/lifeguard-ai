@@ -382,69 +382,162 @@ export default function App() {
 
   if (!user || !data)
     return (
-      <div className="login">
-        <button
-          className="icon-button login-theme"
-          aria-label="Toggle dark mode"
-          aria-pressed={dark}
-          title={dark ? "Switch to day mode" : "Switch to night mode"}
-          onClick={toggleTheme}
-        >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <div className="login-card">
-          <div className="brand-symbol">
-            <ShieldCheck size={30} />
-          </div>
-          <Badge tone="green">YOUR PERSONAL INTELLIGENCE SYSTEM</Badge>
-          <h1>
-            A little less noise.
-            <br />
-            <em>A lot more clarity.</em>
-          </h1>
-          <p>Your life. Your priorities. Nothing forgotten.</p>
-          <p className="muted">
-            Bring your inbox, responsibilities and promises into one calm
-            workspace.
-          </p>
-          {error && (
-            <div role="alert" className="error">
-              {error}
-            </div>
-          )}
+      <div className="signin">
+        <header className="signin-header">
+          <a className="signin-brand" href="/" aria-label="LifeGuard AI home">
+            <span className="brand-symbol">
+              <ShieldCheck size={22} />
+            </span>
+            <span>
+              LifeGuard <span className="brand-ai">AI</span>
+            </span>
+          </a>
           <button
-            className="primary large"
-            disabled={busy}
-            onClick={() =>
-              demo
-                ? act(
-                    () => api("/auth/demo", "POST"),
-                    "Your demo workspace is ready.",
-                  )
-                : window.location.assign("/api/auth/google")
-            }
+            className="icon-button"
+            aria-label="Toggle dark mode"
+            aria-pressed={dark}
+            title={dark ? "Switch to day mode" : "Switch to night mode"}
+            onClick={toggleTheme}
           >
-            {busy ? (
-              <LoaderCircle className="spin" size={18} />
-            ) : (
-              <ArrowRight size={18} />
-            )}{" "}
-            {demo ? "Explore the live demo" : "Continue with Google"}
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <small>
-            {demo
-              ? "Sample data · No credentials needed · Nothing sent externally"
-              : "Your private data stays scoped to your account. Email access is read-only."}
-          </small>
-        </div>
-        <div className="login-art">
-          <div className="orbit one" />
-          <div className="orbit two" />
-          <ShieldCheck size={100} />
-          <div className="floating">
-            <Sparkles size={18} /> A clearer day starts here.
-          </div>
-        </div>
+        </header>
+        <main className="signin-layout">
+          <section
+            className="signin-story"
+            aria-labelledby="signin-story-title"
+          >
+            <div className="signin-kicker">
+              <span /> A little more headspace.
+            </div>
+            <h1 id="signin-story-title">
+              Less to remember.
+              <br />
+              <em>
+                More room
+                <br />
+                {" to live."}
+              </em>
+            </h1>
+            <p>
+              Your emails, responsibilities and promises.
+              <br className="desktop-break" /> Together, in one considered
+              workspace.
+            </p>
+            <div className="signin-features">
+              <div>
+                <Inbox size={19} />
+                <span>
+                  <strong>Find what matters.</strong>
+                  <small>Bring important emails into focus.</small>
+                </span>
+              </div>
+              <div>
+                <ListTodo size={19} />
+                <span>
+                  <strong>Know your next step.</strong>
+                  <small>Turn conversations into clear responsibilities.</small>
+                </span>
+              </div>
+              <div>
+                <Link2 size={19} />
+                <span>
+                  <strong>Keep your word.</strong>
+                  <small>Give commitments the attention they deserve.</small>
+                </span>
+              </div>
+            </div>
+            <span className="signin-story-footer">
+              PERSONAL INTELLIGENCE. EVERYDAY CLARITY.
+            </span>
+          </section>
+          <section className="signin-entry" aria-labelledby="signin-title">
+            <div className="signin-form">
+              <div className="signin-entry-icon">
+                <ShieldCheck size={27} strokeWidth={1.5} />
+              </div>
+              <span className="signin-overline">YOUR PERSONAL WORKSPACE</span>
+              <h2 id="signin-title">
+                Welcome to
+                <br />a clearer day.
+              </h2>
+              <p className="signin-description">
+                Connect your Google account to bring your priorities into view.
+              </p>
+              {error && (
+                <div role="alert" className="error">
+                  {error}
+                </div>
+              )}
+              <button
+                className="signin-google"
+                disabled={busy}
+                onClick={() =>
+                  demo
+                    ? act(
+                        () => api("/auth/demo", "POST"),
+                        "Your demo workspace is ready.",
+                      )
+                    : window.location.assign("/api/auth/google")
+                }
+              >
+                {busy ? (
+                  <LoaderCircle className="spin" size={20} />
+                ) : demo ? (
+                  <ArrowRight size={20} />
+                ) : (
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#4285F4"
+                      d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 22c2.7 0 4.96-.9 6.62-2.41l-3.24-2.51c-.9.6-2.04.96-3.38.96-2.6 0-4.81-1.76-5.6-4.13H3.06v2.59A10 10 0 0 0 12 22Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M6.4 13.91a6 6 0 0 1 0-3.82V7.5H3.06a10 10 0 0 0 0 9l3.34-2.59Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.96c1.47 0 2.79.51 3.83 1.51l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.94 5.5l3.34 2.59C7.19 7.72 9.4 5.96 12 5.96Z"
+                    />
+                  </svg>
+                )}
+                {demo ? "Explore the live demo" : "Continue with Google"}
+              </button>
+              <p className="signin-account-note">
+                {demo
+                  ? "Sample data. No external actions are performed."
+                  : "Use the Google account you want to organize."}
+              </p>
+              <div className="signin-permissions">
+                <ShieldCheck size={17} />
+                <div>
+                  <strong>Connected, with your control.</strong>
+                  <p>
+                    Email access is read-only. Calendar events are created only
+                    after your approval.
+                  </p>
+                </div>
+              </div>
+              <p className="signin-consent">
+                You can review the requested permissions on Google before
+                continuing.
+              </p>
+            </div>
+          </section>
+        </main>
+        <footer className="signin-footer">
+          <span>LifeGuard AI</span>
+          <span>A calmer way to stay on top of your day.</span>
+        </footer>
       </div>
     );
 

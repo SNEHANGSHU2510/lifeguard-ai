@@ -1,0 +1,60 @@
+import { test, expect } from "@playwright/test";
+
+test("professional sign-in supports themes, mobile and Google navigation", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/google")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "Google authorization handoff",
+      });
+    return route.fulfill({
+      status: path === "/api/health" ? 200 : 401,
+      contentType: "application/json",
+      body: JSON.stringify(
+        path === "/api/health"
+          ? { demo: false, status: "ok" }
+          : { detail: "Not authenticated" },
+      ),
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Welcome to a clearer day." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/signin-light.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Toggle dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.screenshot({
+    path: "test-results/signin-dark.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: "test-results/signin-mobile.png",
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toBeInViewport();
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page).toHaveURL(/\/api\/auth\/google$/);
+  expect(errors).toEqual([]);
+});
