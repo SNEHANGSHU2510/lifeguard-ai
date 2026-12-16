@@ -1073,3 +1073,49 @@ button:disabled {
     backdrop-filter: none;
   }
 }
+
+/* Raised hero navigation links keep their section-anchor behavior. */
+.hero-nav nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--surface), var(--hover));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 4px 0 var(--edge-dark),
+    0 8px 16px var(--depth-shadow);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    color 180ms ease;
+}
+.hero-nav nav a:hover {
+  color: var(--green);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 var(--edge-light),
+    0 6px 0 var(--edge-dark),
+    0 12px 20px var(--depth-shadow);
+}
+.hero-nav nav a:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 2px 4px var(--depth-shadow),
+    0 1px 0 var(--edge-dark);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-nav nav a {
+    transition: none;
+  }
+  .hero-nav nav a:hover,
+  .hero-nav nav a:active {
+    transform: none;
+  }
+}

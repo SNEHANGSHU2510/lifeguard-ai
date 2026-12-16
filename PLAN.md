@@ -97,3 +97,6 @@ The final backend and frontend were restarted with the tested code and left runn
 - Expanded the hero from two decorative labels to six linked feature cards: email intelligence, responsibilities, promises, calendar, documents and reminders. Each links to a matching explanation of existing capabilities; this change does not add new backend integrations.
 - Cards move upright around an elliptical CSS motion path over 36 seconds. Hover/focus pauses the orbit, an explicit pause/resume control is provided, and reduced-motion uses a static arrangement. Mobile uses smaller cards and a narrower orbit.
 - Verification: production build and sign-in Playwright test passed. Test checks six cards, actual position changes, pause/resume, reduced-motion, mobile overflow and Google sign-in handoff. Desktop/mobile dark screenshots reviewed. External calls remain mocked for UI verification.
+
+### Hero navigation buttons (17 December 2026)
+- Styled The experience and How it works anchors as raised 3D controls with beveled edges, layered shadows, hover lift and pressed feedback. Section destinations, keyboard focus, theme support and existing mobile navigation visibility are preserved. Reduced-motion disables the movement. Production build passed.
