@@ -108,9 +108,11 @@ def enqueue(db, user, key, kind, body, channel="whatsapp"):
     return notification
 
 
-def enabled_channels(db, user, prefs):
+def enabled_channels(db, user, prefs, *, kind=None):
     channels = []
-    if prefs.whatsapp_enabled and prefs.whatsapp_number:
+    cfg = settings()
+    whatsapp_allowed = cfg.demo_mode or not cfg.twilio_trial_mode or kind == "test"
+    if prefs.whatsapp_enabled and prefs.whatsapp_number and whatsapp_allowed:
         channels.append("whatsapp")
     if prefs.telegram_enabled and telegram.linked_chat(db, user.id):
         channels.append("telegram")
@@ -118,7 +120,7 @@ def enabled_channels(db, user, prefs):
 
 
 def enqueue_channels(db, user, prefs, key, kind, body):
-    for channel in enabled_channels(db, user, prefs):
+    for channel in enabled_channels(db, user, prefs, kind=kind):
         enqueue(db, user, key, kind, body, channel)
 
 
@@ -309,7 +311,7 @@ def dispatch(db, *, user_id=None, notification_id=None):
                 continue
             db.refresh(user)
             prefs = Preferences.model_validate(user.preferences)
-            if message.channel not in enabled_channels(db, user, prefs):
+            if message.channel not in enabled_channels(db, user, prefs, kind=message.kind):
                 message.status = "canceled"
                 db.commit()
                 continue
