@@ -408,6 +408,7 @@ Terminate TLS at a trusted reverse proxy in front of `127.0.0.1:8080`. Configure
 | Port 8000 or 5173 is occupied | Reuse or stop your existing development server before starting another. |
 | Untrusted request origin | Open `http://localhost:5173`; match `FRONTEND_URL` exactly. |
 | Google `redirect_uri_mismatch` | Register `PUBLIC_API_URL` plus `/api/auth/callback` exactly, including scheme and port. |
+| Google sign-in returns to the landing page | Check `/api/health` and the error on the workspace setup screen. Back up the live database, then run `cd backend` and `.\.venv\Scripts\python.exe -m alembic upgrade head` in PowerShell (no globally installed `uv` needed), and restart both processes. Use `http://localhost:5173` with `PUBLIC_API_URL=http://localhost:8000`, `FRONTEND_URL=http://localhost:5173` and `COOKIE_SECURE=false` **only for local HTTP**. Keep secure cookies enabled on HTTPS deployments. |
 | Google sign-in blocked during testing | Add your account as an OAuth test user and enable Gmail and Calendar APIs. |
 | Live startup fails | Supply PostgreSQL, a valid encryption key, Google OAuth credentials and a Gemini key. |
 | `table users already exists` | You may be migrating the auto-created demo database. Use a separate fresh database for live mode. |
