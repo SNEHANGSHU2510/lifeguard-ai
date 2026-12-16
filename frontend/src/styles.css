@@ -2017,3 +2017,19 @@ main {
 .sidebar-bottom {
   padding-top: 24px;
 }
+
+.twilio-missing {
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+.notification-channel-options {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+.notification-channel-options h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}

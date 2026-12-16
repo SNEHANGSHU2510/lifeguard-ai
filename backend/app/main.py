@@ -3,21 +3,33 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import delete, func, select
 
+from . import telegram
 from .auth import router as auth_router
 from .config import settings
-from .db import Base, Email, Item, Notification, Session, engine, get_db, now
+from .db import Base, Email, Item, Notification, Session, TelegramConnection, engine, get_db, now
 from .intelligence import adjusted_score, analyze, persist_analysis, ranked_plan
 from .planning import daily_plan
 from .providers import Google
 from .schemas import Approval, Feedback, ItemPatch, Preferences, category
 from .security import current_user, utc
-from .services import dispatch, get_sync_progress, schedule_notifications, start_sync, tick
+from .services import (
+    dispatch,
+    dispatch_lock,
+    enqueue,
+    get_sync_progress,
+    reconcile_delivery,
+    schedule_notifications,
+    start_sync,
+    tick,
+)
+from .whatsapp import error_hint, setup_status
 
 if settings().live_setup_errors():
     raise RuntimeError("Live configuration is incomplete. Use app.launcher:create_app for setup status.")
@@ -82,7 +94,9 @@ def health():
 
 
 @app.get("/api/me")
-def me(user=Depends(current_user)):
+def me(user=Depends(current_user), db=Depends(get_db)):
+    whatsapp = setup_status()
+    telegram_setup = telegram.setup_status(db, user.id)
     return {
         "id": user.id,
         "name": user.name,
@@ -91,6 +105,8 @@ def me(user=Depends(current_user)):
         "preferences": Preferences.model_validate(user.preferences),
         "synced_at": user.synced_at,
         "sync_error": user.sync_error,
+        "whatsapp_setup": whatsapp,
+        "telegram_setup": telegram_setup,
         "integrations": {
             "google": "demo" if settings().demo_mode else "connected" if user.tokens else "disconnected",
             "gemini": "demo"
@@ -98,12 +114,17 @@ def me(user=Depends(current_user)):
             else "configured"
             if settings().gemini_api_key
             else "missing",
+            "telegram": "simulated"
+            if settings().demo_mode
+            else "connected"
+            if telegram_setup["linked"]
+            else "configured"
+            if telegram_setup["configured"]
+            else "missing",
             "whatsapp": "simulated"
             if settings().demo_mode
             else "configured"
-            if settings().twilio_account_sid
-            and settings().twilio_alert_template_sid
-            and settings().twilio_daily_template_sid
+            if whatsapp["configured"]
             else "missing",
         },
     }
@@ -177,10 +198,16 @@ def dashboard(user=Depends(current_user), db=Depends(get_db)):
             {
                 "id": n.id,
                 "kind": n.kind,
+                "channel": n.channel,
                 "body": n.body,
                 "status": n.status,
                 "created_at": utc(n.created_at),
                 "attempts": n.attempts,
+                "error_code": n.error_code,
+                "error_hint": telegram.error_hint(n.error_code)
+                if n.channel == "telegram"
+                else error_hint(n.error_code),
+                "status_checked_at": utc(n.status_checked_at) if n.status_checked_at else None,
             }
             for n in notifications
         ],
@@ -271,13 +298,82 @@ def follow_up(item_id: str, user=Depends(current_user), db=Depends(get_db)):
     }
 
 
+def cancel_channel(db, user_id, channel):
+    for notice in db.scalars(
+        select(Notification).where(
+            Notification.user_id == user_id,
+            Notification.channel == channel,
+            Notification.status == "pending",
+        )
+    ):
+        notice.status = "canceled"
+
+
 @app.put("/api/preferences")
 def preferences(payload: Preferences, user=Depends(current_user), db=Depends(get_db)):
     if payload.whatsapp_enabled and not payload.whatsapp_number:
         raise HTTPException(422, "Add a WhatsApp phone number before enabling notifications")
-    user.preferences = payload.model_dump()
-    db.commit()
+    with dispatch_lock:
+        db.refresh(user)
+        if payload.telegram_enabled and not telegram.linked_chat(db, user.id):
+            raise HTTPException(422, "Connect your private Telegram bot chat before enabling Telegram")
+        old = Preferences.model_validate(user.preferences)
+        if not payload.whatsapp_enabled or old.whatsapp_number != payload.whatsapp_number:
+            cancel_channel(db, user.id, "whatsapp")
+        if not payload.telegram_enabled:
+            cancel_channel(db, user.id, "telegram")
+        user.preferences = payload.model_dump()
+        db.commit()
     return user.preferences
+
+
+@app.post("/api/telegram/link/start")
+def start_telegram_link(user=Depends(current_user), db=Depends(get_db)):
+    with dispatch_lock:
+        db.refresh(user)
+        try:
+            # Re-pairing after a server bot change must never send old queued alerts.
+            if not telegram.linked_chat(db, user.id):
+                cancel_channel(db, user.id, "telegram")
+                user.preferences = Preferences.model_validate(user.preferences).model_dump() | {
+                    "telegram_enabled": False
+                }
+                db.commit()
+            return telegram.create_link(db, user.id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except telegram.TelegramError as exc:
+            raise HTTPException(
+                502,
+                telegram.error_hint(str(exc.code))
+                or "Could not connect to Telegram. Check bot configuration and try again.",
+            ) from None
+
+
+@app.post("/api/telegram/link/check")
+def check_telegram_link(user=Depends(current_user), db=Depends(get_db)):
+    with dispatch_lock:
+        try:
+            return {"linked": telegram.check_link(db, user.id)}
+        except telegram.TelegramError as exc:
+            raise HTTPException(
+                502, telegram.error_hint(str(exc.code)) or "Could not check Telegram. Try again."
+            ) from None
+
+
+@app.post("/api/telegram/unlink")
+def unlink_telegram(user=Depends(current_user), db=Depends(get_db)):
+    with dispatch_lock:
+        db.refresh(user)
+        cancel_channel(db, user.id, "telegram")
+        user.preferences = Preferences.model_validate(user.preferences).model_dump() | {
+            "telegram_enabled": False
+        }
+        connection = db.get(TelegramConnection, user.id)
+        if connection:
+            db.delete(connection)
+        db.commit()
+    return {"ok": True}
 
 
 @app.post("/api/notifications/preview")
@@ -285,8 +381,63 @@ def preview_notifications(user=Depends(current_user), db=Depends(get_db)):
     if not settings().demo_mode:
         raise HTTPException(400, "Manual simulation is only available in demo mode")
     schedule_notifications(db, user)
-    dispatch(db)
+    dispatch(db, user_id=user.id)
     return {"ok": True}
+
+
+@app.post("/api/notifications/test")
+def test_notification(
+    channel: Literal["whatsapp", "telegram"] = "whatsapp", user=Depends(current_user), db=Depends(get_db)
+):
+    """An explicit, rate-limited test to the saved and opted-in destination only."""
+    with dispatch_lock:
+        db.refresh(user)
+        prefs = Preferences.model_validate(user.preferences)
+        if channel == "telegram":
+            if not prefs.telegram_enabled or not telegram.linked_chat(db, user.id):
+                raise HTTPException(422, "Connect and enable Telegram, then save preferences first")
+            if not telegram.setup_status(db, user.id)["configured"]:
+                raise HTTPException(409, "Configure TELEGRAM_BOT_TOKEN in the backend environment first")
+        else:
+            if not prefs.whatsapp_enabled or not prefs.whatsapp_number:
+                raise HTTPException(422, "Save a WhatsApp number and enable notifications first")
+            if not setup_status()["configured"]:
+                raise HTTPException(409, "Configure Twilio in the backend environment and restart first")
+        recent = db.scalar(
+            select(Notification.id)
+            .where(
+                Notification.user_id == user.id,
+                Notification.kind == "test",
+                Notification.channel == channel,
+                Notification.created_at >= now() - timedelta(minutes=1),
+            )
+            .limit(1)
+        )
+        if recent:
+            raise HTTPException(429, "Wait one minute before sending another test")
+        notice = enqueue(
+            db,
+            user,
+            "test:" + now().isoformat(),
+            "test",
+            "LifeGuard AI test message. Your WhatsApp notification connection is being checked.",
+            channel,
+        )
+        db.commit()
+        dispatch(db, user_id=user.id, notification_id=notice.id)
+        return {
+            "id": notice.id,
+            "status": notice.status,
+            "channel": channel,
+            "error_hint": telegram.error_hint(notice.error_code)
+            if channel == "telegram"
+            else error_hint(notice.error_code),
+        }
+
+
+@app.post("/api/notifications/reconcile")
+def refresh_delivery(user=Depends(current_user), db=Depends(get_db)):
+    return {"checked": reconcile_delivery(db, user_id=user.id)}
 
 
 def event_bounds(event):
@@ -419,10 +570,11 @@ def document(file: UploadFile = File(...), user=Depends(current_user), db=Depend
 
 @app.delete("/api/account")
 def delete_account(payload: Approval, user=Depends(current_user), db=Depends(get_db)):
-    for table in (Notification, Item, Email, Session):
-        db.execute(delete(table).where(table.user_id == user.id))
-    db.delete(user)
-    db.commit()
+    with dispatch_lock:
+        for table in (Notification, TelegramConnection, Item, Email, Session):
+            db.execute(delete(table).where(table.user_id == user.id))
+        db.delete(user)
+        db.commit()
     from fastapi.responses import JSONResponse
 
     response = JSONResponse({"ok": True})

@@ -63,7 +63,7 @@ const orbitFeatures = [
     label: "TIMELY REMINDERS",
     title: "Stay in the loop.",
     description:
-      "Opt into WhatsApp reports and reminders when the integration is configured.",
+      "Opt into Telegram alerts, WhatsApp reports and reminders, or both.",
   },
 ];
 

@@ -8,6 +8,7 @@ test("sync stays responsive, shows progress, and renders saved email without a r
   const preferences = {
     timezone: "Asia/Kolkata",
     daily_hour: 8,
+    telegram_enabled: false,
     whatsapp_enabled: false,
     whatsapp_number: "",
     critical_alerts: true,
@@ -29,9 +30,23 @@ test("sync stays responsive, shows progress, and renders saved email without a r
         preferences,
         synced_at: phase === "completed" ? "2026-12-16T10:00:00Z" : null,
         sync_error: null,
+        telegram_setup: {
+          configured: false,
+          linked: false,
+          pending: false,
+          missing: ["TELEGRAM_BOT_TOKEN"],
+          mode: "live",
+        },
+        whatsapp_setup: {
+          mode: "production",
+          configured: false,
+          missing: ["TWILIO_AUTH_TOKEN"],
+          sender: null,
+        },
         integrations: {
           google: "connected",
           gemini: "configured",
+          telegram: "missing",
           whatsapp: "missing",
         },
       };

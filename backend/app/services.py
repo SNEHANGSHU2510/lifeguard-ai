@@ -5,8 +5,9 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
+from . import telegram
 from .config import settings
 from .db import Email, Item, Notification, SessionLocal, User, now
 from .intelligence import adjusted_score, analyze, persist_analysis
@@ -14,11 +15,13 @@ from .planning import daily_plan
 from .providers import Google, whatsapp
 from .schemas import Preferences, category
 from .security import utc
+from .whatsapp import message_status, response_error_code, setup_status
 
 log = logging.getLogger(__name__)
 # One API process is supported. Deployment docs prohibit multiple scheduler workers.
 sync_lock = threading.Lock()
-dispatch_lock = threading.Lock()
+dispatch_lock = threading.RLock()
+reconcile_lock = threading.Lock()
 progress_lock = threading.Lock()
 sync_progress = {}
 sync_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lifeguard-sync")
@@ -90,16 +93,33 @@ def safe_sync_error(exc, stage):
     return "Gmail retrieval failed or timed out. Retry sync; your last completed checkpoint is preserved."
 
 
-def enqueue(db, user, key, kind, body):
+def enqueue(db, user, key, kind, body, channel="whatsapp"):
+    if channel == "telegram":
+        key = "telegram:" + key
+        body = telegram.notification_text(kind)
     old = db.scalar(
         select(Notification).where(Notification.user_id == user.id, Notification.dedupe_key == key)
     )
     if old:
         return old
-    notification = Notification(user_id=user.id, dedupe_key=key, kind=kind, body=body)
+    notification = Notification(user_id=user.id, dedupe_key=key, kind=kind, body=body, channel=channel)
     db.add(notification)
     db.flush()
     return notification
+
+
+def enabled_channels(db, user, prefs):
+    channels = []
+    if prefs.whatsapp_enabled and prefs.whatsapp_number:
+        channels.append("whatsapp")
+    if prefs.telegram_enabled and telegram.linked_chat(db, user.id):
+        channels.append("telegram")
+    return channels
+
+
+def enqueue_channels(db, user, prefs, key, kind, body):
+    for channel in enabled_channels(db, user, prefs):
+        enqueue(db, user, key, kind, body, channel)
 
 
 def ingest(db, user, message):
@@ -127,16 +147,19 @@ def ingest(db, user, message):
     db.add(email)
     db.flush()
     persist_analysis(db, user, email.id, email.thread_id, result)
-    prefs = Preferences.model_validate(user.preferences)
-    if score >= 85 and prefs.whatsapp_enabled and prefs.critical_alerts:
-        enqueue(
-            db,
-            user,
-            "critical:" + email.id,
-            "critical",
-            "Critical email: " + email.subject + "\n" + result.summary,
-        )
-    db.commit()
+    with dispatch_lock:
+        db.refresh(user)
+        prefs = Preferences.model_validate(user.preferences)
+        if score >= 85 and prefs.critical_alerts:
+            enqueue_channels(
+                db,
+                user,
+                prefs,
+                "critical:" + email.id,
+                "critical",
+                "Critical email: " + email.subject + "\n" + result.summary,
+            )
+        db.commit()
     return True
 
 
@@ -235,8 +258,14 @@ def sync_user(db, user):
 
 
 def schedule_notifications(db, user):
+    with dispatch_lock:
+        db.refresh(user)
+        _schedule_notifications(db, user)
+
+
+def _schedule_notifications(db, user):
     prefs = Preferences.model_validate(user.preferences)
-    if not prefs.whatsapp_enabled:
+    if not enabled_channels(db, user, prefs):
         return
     local = now().astimezone(ZoneInfo(prefs.timezone))
     items = db.scalars(select(Item).where(Item.user_id == user.id)).all()
@@ -246,7 +275,7 @@ def schedule_notifications(db, user):
             "\n".join(f"{n + 1}. {p['title']}: {p['reason']}" for n, p in enumerate(plan))
             or "No pending responsibilities. Enjoy your day."
         )
-        enqueue(db, user, "daily:" + local.date().isoformat(), "daily", body)
+        enqueue_channels(db, user, prefs, "daily:" + local.date().isoformat(), "daily", body)
     if prefs.deadline_reminders:
         for item in items:
             if item.status == "completed" or not item.deadline:
@@ -255,9 +284,10 @@ def schedule_notifications(db, user):
             if hours <= 24:
                 kind = "overdue" if hours < 0 else "deadline"
                 key = f"{kind}:{item.id}:{local.date()}:{utc(item.deadline).isoformat()}"
-                enqueue(
+                enqueue_channels(
                     db,
                     user,
+                    prefs,
                     key,
                     kind,
                     f"{kind.title()}: {item.title}\nDue {utc(item.deadline).astimezone(ZoneInfo(prefs.timezone)).isoformat()}",
@@ -265,34 +295,108 @@ def schedule_notifications(db, user):
     db.commit()
 
 
-def dispatch(db):
+def dispatch(db, *, user_id=None, notification_id=None):
     with dispatch_lock:
-        messages = db.scalars(
-            select(Notification).where(Notification.status == "pending", Notification.attempts < 4)
-        ).all()
+        query = select(Notification).where(Notification.status == "pending", Notification.attempts < 4)
+        if user_id is not None:
+            query = query.where(Notification.user_id == user_id)
+        if notification_id is not None:
+            query = query.where(Notification.id == notification_id)
+        messages = db.scalars(query.order_by(Notification.created_at)).all()
         for message in messages:
             user = db.get(User, message.user_id)
+            if not user:
+                continue
+            db.refresh(user)
             prefs = Preferences.model_validate(user.preferences)
-            if not prefs.whatsapp_enabled or not prefs.whatsapp_number:
+            if message.channel not in enabled_channels(db, user, prefs):
+                message.status = "canceled"
+                db.commit()
+                continue
+            if (message.kind == "critical" and not prefs.critical_alerts) or (
+                message.kind in {"deadline", "overdue"} and not prefs.deadline_reminders
+            ):
+                message.status = "canceled"
+                db.commit()
                 continue
             message.status, message.attempts = "sending", message.attempts + 1
+            message.error_code = None
             db.commit()
             if settings().demo_mode:
                 message.status = "simulated"
             else:
                 try:
-                    message.provider_id = whatsapp(prefs.whatsapp_number, message.body, message.kind)
+                    if message.channel == "telegram":
+                        message.provider_id = telegram.send_message(
+                            telegram.linked_chat(db, user.id), message.kind
+                        )
+                    else:
+                        message.provider_id = whatsapp(prefs.whatsapp_number, message.body, message.kind)
                     message.status = "accepted"
+                except telegram.TelegramError as exc:
+                    code = exc.code
+                    message.error_code = str(code) if code else None
+                    # Honor a long Retry-After without an early retry. Only clear
+                    # rate-limit rejections are safe to retry on the next tick.
+                    if code == 429 and (exc.retry_after or 0) <= 60 and message.attempts < 4:
+                        message.status = "pending"
+                    elif code == 401:
+                        message.status = "configuration_required"
+                    elif code and 400 <= code < 500 and code != 408:
+                        message.status = "failed"
+                    else:
+                        message.status = "delivery_unknown"
                 except httpx.HTTPStatusError as exc:
-                    # Only a definitive rejection (429) can be retried automatically.
-                    message.status = (
-                        "pending" if exc.response.status_code == 429 and message.attempts < 4 else "failed"
-                    )
+                    message.error_code = response_error_code(exc.response)
+                    status = exc.response.status_code
+                    if status == 429 and message.attempts < 4:
+                        message.status = "pending"
+                    elif status in {401, 403}:
+                        message.status = "configuration_required"
+                    elif 400 <= status < 500 and status != 408:
+                        message.status = "failed"
+                    else:
+                        # Server failures and request timeouts can be ambiguous.
+                        message.status = "delivery_unknown"
                 except ValueError:
                     message.status = "configuration_required"
                 except Exception:
                     message.status = "delivery_unknown"
             db.commit()
+
+
+def reconcile_delivery(db, *, user_id=None):
+    """Read-only provider checks: never submit another message to learn its status."""
+    if settings().demo_mode or not setup_status()["configured"]:
+        return 0
+    with reconcile_lock:
+        checked = now()
+        query = select(Notification).where(
+            Notification.channel == "whatsapp",
+            Notification.provider_id.is_not(None),
+            Notification.status.in_(["accepted", "queued", "sending", "sent", "delivered"]),
+            Notification.created_at >= checked - timedelta(days=7),
+            or_(
+                Notification.status_checked_at.is_(None),
+                Notification.status_checked_at < checked - timedelta(minutes=1),
+            ),
+        )
+        if user_id is not None:
+            query = query.where(Notification.user_id == user_id)
+        candidates = db.scalars(
+            query.order_by(Notification.status_checked_at.asc().nulls_first(), Notification.created_at).limit(
+                10
+            )
+        ).all()
+        # A failed lookup changes neither the delivery status nor the message reference.
+        for notice in candidates:
+            notice.status_checked_at = checked
+            try:
+                notice.status, notice.error_code = message_status(notice.provider_id)
+            except Exception:
+                log.warning("Twilio delivery lookup failed; private provider details omitted")
+            db.commit()
+        return len(candidates)
 
 
 def tick():
@@ -315,6 +419,7 @@ def tick():
                 db.rollback()
                 log.warning("Scheduled job failed for user %s", user.id)
         dispatch(db)
+        reconcile_delivery(db)
 
 
 def seed_demo(db, user):
